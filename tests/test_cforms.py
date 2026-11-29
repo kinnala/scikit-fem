@@ -12,7 +12,8 @@ from skfem import (BilinearForm, LinearForm, Basis, FacetBasis, MeshTri,
                    ElementTriRT1, ElementTriRT2, ElementTriBDM1,
                    ElementTetRT1, ElementHexRT1, ElementTriN3, ElementQuadN1,
                    ElementTetN1, ElementTriP3, ElementTriP4,
-                   ElementTriP1DG, ElementQuad1)
+                   ElementTriP1DG, ElementQuad1, ElementHexN1,
+                   ElementTetN2, ElementHexN2)
 from skfem.helpers import (dot, grad, inner, ddot, sym_grad, div, curl,
                            mul)
 from skfem.models.elasticity import linear_stress
@@ -366,6 +367,8 @@ def _distorted(m, seed=0):
      _hcurl2),
     (lambda: Basis(_shuffled(MeshTet().refined(1)), ElementTetN1()),
      _hcurl3),
+    (lambda: Basis(_distorted(MeshHex().refined(2)), ElementHexN1()),
+     _hcurl3),
     (lambda: Basis(MeshTri2.init_circle(2), ElementTriRT1()), _hdiv),
     (lambda: Basis(_shuffled(MeshTri().refined(2)), ElementTriP4()),
      laplace),
@@ -510,3 +513,19 @@ def test_trace_cache():
     A = BilinearForm(form).assemble(basis, k=1., u0=u0)
     assert abs(A - cform.assemble(basis, k=1., u0=u0)).max() < 1e-12
     assert len(cform._trace_cache) == 2
+
+
+@pytest.mark.parametrize("make,form", [
+    (lambda: Basis(MeshTet().refined(1), ElementTetN2()), _hcurl3),
+    (lambda: Basis(MeshHex().refined(1), ElementHexN2()), _hcurl3),
+    (lambda: Basis(MeshTet().refined(1), ElementTetN2() * ElementTetP2()),
+     lambda E, p, F, q, w: (dot(curl(E), curl(F)) + dot(E, grad(q))
+                            + dot(F, grad(p)))),
+])
+def test_fallback_custom_orientation(make, form):
+    """Elements combining several reference functions in the orientation,
+    i.e. ElementHcurlMoments, are assembled in Python."""
+    basis = make()
+    with pytest.warns(UserWarning, match="Custom orientation"):
+        B = CBilinearForm(form).assemble(basis)
+    assert abs(BilinearForm(form).assemble(basis) - B).max() < 1e-12
