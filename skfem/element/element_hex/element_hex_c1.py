@@ -12,6 +12,7 @@ class ElementHexC1(ElementGlobal):
     """
     nodal_dofs = 8
     maxdeg = 6  # todo: unsync integration order and basis degree
+    min_derivatives = 3
     tensorial_basis = True
     dofnames = ['u', 'u_x', 'u_y', 'u_z', 'u_xy', 'u_xz', 'u_yz', 'u_xyz']
     doflocs = np.array([[1., 1., 1.],

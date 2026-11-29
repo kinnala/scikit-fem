@@ -9,6 +9,7 @@ class ElementTriP1G(ElementTriMorley):
     nodal_dofs = 1
     facet_dofs = 0
     maxdeg = 1
+    min_derivatives = 0
     dofnames = ['u']
     doflocs = np.array([[0., 0.],
                         [1., 0.],

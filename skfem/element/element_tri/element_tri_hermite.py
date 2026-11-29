@@ -10,6 +10,7 @@ class ElementTriHermite(ElementGlobal):
     nodal_dofs = 3
     interior_dofs = 1
     maxdeg = 3
+    min_derivatives = 1
     dofnames = ['u', 'u_x', 'u_y', 'u']
     doflocs = np.array([[0., 0.],
                         [0., 0.],

@@ -7,11 +7,29 @@ from .discrete_field import DiscreteField
 
 
 class ElementGlobal(Element):
-    """Elements defined implicitly through global degrees-of-freedom."""
+    """Elements defined implicitly through global degrees-of-freedom.
+
+    Parameters
+    ----------
+    derivatives
+        Optionally, the highest order of the derivatives included in the
+        global basis, e.g., ``0`` for the values only, ``1`` for the values
+        and the gradients, ``2`` for also the Hessians and ``3`` for also the
+        third derivatives in ``grad3``.  Lower orders save time and memory.
+        The default depends on the element and is usually ``2``.
+
+    """
 
     V = None  # For caching inverse Vandermonde matrix
     derivatives = 2  # By default, include first and second derivatives
+    min_derivatives = 0  # The highest order of derivatives used in the DOFs
     tensorial_basis = False
+
+    def __init__(self, derivatives=None):
+        if derivatives is not None:
+            if derivatives < 0:
+                raise ValueError("derivatives must be nonnegative.")
+            self.derivatives = derivatives
 
     def gbasis(self, mapping, X, i, tind=None):
 
@@ -23,10 +41,17 @@ class ElementGlobal(Element):
             # initialize power basis
             self._pbasis_init(self.maxdeg,
                               self.dim,
-                              self.derivatives,
+                              max(self.derivatives, self.min_derivatives),
                               self.tensorial_basis)
             # construct Vandermonde matrix and invert it
-            self.V = np.linalg.inv(self._eval_dofs(mapping.mesh))
+            try:
+                V = self._eval_dofs(mapping.mesh)
+            except KeyError as ex:
+                raise ValueError("The DOFs of {} use the derivative {} which "
+                                 "is not available; increase "
+                                 "min_derivatives.".format(type(self).__name__,
+                                                           ex)) from ex
+            self.V = np.linalg.inv(V)
             self._V_mesh = mapping.mesh
 
         # the basis is evaluated for all i at once and cached for the
@@ -44,18 +69,9 @@ class ElementGlobal(Element):
             # release the memory after the last basis function
             self._gbasis_cache = None
 
-        hod = {}
-        for k in range(self.derivatives - 2):
-            hod['grad{}'.format(k + 3)] = U[k + 3]
-
-        return (
-            DiscreteField(
-                value=U[0],
-                grad=U[1],
-                hess=U[2],
-                **hod
-            ),
-        )
+        names = ['value', 'grad', 'hess'] + ['grad{}'.format(k)
+                                             for k in range(3, len(U))]
+        return (DiscreteField(**dict(zip(names, U))),)
 
     def _gbasis_all(self, mapping, X, tind):
         """Evaluate all basis functions and their derivatives."""

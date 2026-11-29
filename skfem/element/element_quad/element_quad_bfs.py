@@ -9,6 +9,7 @@ class ElementQuadBFS(ElementGlobal):
 
     nodal_dofs = 4
     maxdeg = 6
+    min_derivatives = 2
     tensorial_basis = True
     dofnames = ['u', 'u_x', 'u_y', 'u_xy']
     doflocs = np.array([[0., 0.],

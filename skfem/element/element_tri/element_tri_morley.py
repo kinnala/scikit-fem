@@ -10,6 +10,7 @@ class ElementTriMorley(ElementGlobal):
     nodal_dofs = 1
     facet_dofs = 1
     maxdeg = 2
+    min_derivatives = 1
     dofnames = ['u', 'u_n']
     doflocs = np.array([[0., 0.],
                         [1., 0.],

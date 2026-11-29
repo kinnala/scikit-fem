@@ -10,6 +10,7 @@ class ElementTriArgyris(ElementGlobal):
     nodal_dofs = 6
     facet_dofs = 1
     maxdeg = 5
+    min_derivatives = 2
     dofnames = ['u', 'u_x', 'u_y', 'u_xx', 'u_xy', 'u_yy', 'u_n']
     doflocs = np.array([[0., 0.],
                         [0., 0.],
