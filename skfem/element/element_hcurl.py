@@ -37,13 +37,13 @@ class ElementHcurl(Element):
         if sign is not None:
             orient = orient * sign
         if mapping.mesh.dim() == 3:
-            if len(X.shape) == 2:
+            if len(X.shape) == 2 and phi.ndim == 2:
                 return (DiscreteField(
                     value=np.einsum('ijkl,il,k->jkl', invDF, phi, orient),
                     curl=np.einsum('ijkl,jl,kl->ikl', DF, dphi,
                                    1. / detDF * orient[:, None]),
                 ),)
-            elif len(X.shape) == 3:
+            elif len(X.shape) == 3 or phi.ndim == 3:
                 return (DiscreteField(
                     value=np.einsum('ijkl,ikl,k->jkl', invDF, phi, orient),
                     curl=np.einsum('ijkl,jkl,kl->ikl', DF, dphi,

@@ -184,6 +184,7 @@ Module: skfem.element
     ElementTetP2
     ElementTetRT1
     ElementTetN1
+    ElementTetN2
     ElementTetMini
     ElementTetCR
     ElementTetCCR
@@ -195,6 +196,8 @@ Module: skfem.element
     ElementHex2
     ElementHexS2
     ElementHexDPC
+    ElementHexN1
+    ElementHexN2
     ElementLineP0
     ElementLineP1
     ElementLineP2

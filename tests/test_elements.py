@@ -1,3 +1,4 @@
+import itertools
 from unittest import TestCase
 
 import numpy as np
@@ -31,6 +32,10 @@ from skfem.element import (
     ElementTriP,
     ElementTriRT,
     ElementTriBDM,
+    ElementTetN2,
+    ElementHexN1,
+    ElementHexN2,
+    ElementTetN1,
     ElementLineHermite,
     ElementTriP1G,
     ElementTriP2G,
@@ -71,7 +76,7 @@ from skfem.helpers import dot, grad, div
 from skfem.models.poisson import laplace, unit_load
 from skfem.utils import solve, condense
 from skfem.mapping import MappingAffine
-from skfem.refdom import RefTet
+from skfem.refdom import RefTet, RefHex
 
 
 class TestNodality(TestCase):
@@ -1044,3 +1049,119 @@ def test_tri_rt_derivatives():
         assert Basis(m, e).basis[0][0].grad is None
     with pytest.raises(ValueError):
         ElementTriBDM(2, derivatives=2)
+
+
+def _permuted_tet(m, seed=0):
+    """Permute the vertices of each tetrahedron randomly."""
+    rng = np.random.default_rng(seed)
+    perms = list(itertools.permutations(range(4)))
+    t = np.array([m.t[list(perms[rng.integers(24)]), k]
+                  for k in range(m.nelements)]).T
+    return MeshTet(m.p, t)
+
+
+def _permuted_hex(m, proper=True, seed=0):
+    """Apply a random symmetry of the cube to the vertices of each
+    hexahedron."""
+    P = RefHex.p
+    syms = []
+    for perm in itertools.permutations(range(3)):
+        for flips in itertools.product([1., -1.], repeat=3):
+            M = np.zeros((3, 3))
+            for i, j in enumerate(perm):
+                M[i, j] = flips[i]
+            if proper and np.linalg.det(M) < 0:
+                continue
+            Q = M @ (P - .5) + .5
+            syms.append([int(np.argmin(np.sum((P - Q[:, [k]]) ** 2, axis=0)))
+                         for k in range(8)])
+    rng = np.random.default_rng(seed)
+    t = np.array([m.t[syms[rng.integers(len(syms))], k]
+                  for k in range(m.nelements)]).T
+    return MeshHex(m.p, t)
+
+
+@pytest.mark.parametrize(
+    "m,e",
+    [
+        (MeshTet().refined(1), ElementTetN1()),
+        (_permuted_tet(MeshTet().refined(1)), ElementTetN1()),
+        (MeshTet().refined(1), ElementTetN2()),
+        (_permuted_tet(MeshTet().refined(1)), ElementTetN2()),
+        (MeshHex().refined(1), ElementHexN1()),
+        (_permuted_hex(MeshHex().refined(1)), ElementHexN1()),
+        (_permuted_hex(MeshHex().refined(1), proper=False), ElementHexN1()),
+        (MeshHex().refined(1), ElementHexN2()),
+        (_permuted_hex(MeshHex().refined(1)), ElementHexN2()),
+        (_permuted_hex(MeshHex().refined(1), proper=False), ElementHexN2()),
+    ]
+)
+def test_hcurl_3d_tangential_continuity(m, e):
+    """The tangential component is continuous for any order of the element
+    vertices."""
+    fbasis = [InteriorFacetBasis(m, e, side=i) for i in range(2)]
+    x = np.random.default_rng(1).random(fbasis[0].N)
+    du = (np.asarray(fbasis[0].interpolate(x))
+          - np.asarray(fbasis[1].interpolate(x)))
+    n = fbasis[0].normals
+    assert_allclose(du - np.einsum('i...,i...', du, n) * n, 0., atol=1e-11)
+
+
+@pytest.mark.parametrize(
+    "m,e",
+    [
+        (_permuted_tet(MeshTet().refined(1)), ElementTetN1()),
+        (_permuted_tet(MeshTet().refined(1)), ElementTetN2()),
+        (_permuted_hex(MeshHex().refined(1)), ElementHexN1()),
+        (_permuted_hex(MeshHex().refined(1), proper=False), ElementHexN2()),
+    ]
+)
+def test_hcurl_3d_edge_moments(m, e):
+    """The edge DOFs are the moments of the tangential component against the
+    Legendre polynomials, using the direction of increasing global vertex
+    indices."""
+    x = np.random.default_rng(0).random(Basis(m, e).N)
+    s, ws = np.polynomial.legendre.leggauss(4)
+    s, ws = (s + 1.) / 2., ws / 2.
+    P = e.refdom.p
+    for k, (a, b) in enumerate(e.refdom.edges):
+        for forward in [True, False]:
+            elements = np.nonzero((m.t[a] < m.t[b]) == forward)[0]
+            if len(elements) == 0:
+                continue
+            # points from the vertex with the lower global index
+            lo, hi = (a, b) if forward else (b, a)
+            X = P[:, [lo]] + (P[:, hi] - P[:, lo])[:, None] * s
+            basis = Basis(m, e, quadrature=(X, ws), elements=elements)
+            tangent = m.p[:, m.t[hi, elements]] - m.p[:, m.t[lo, elements]]
+            ut = np.einsum('ieq,ie->eq', np.asarray(basis.interpolate(x)),
+                           tangent)
+            for j in range(e.edge_dofs):
+                c = np.zeros(j + 1)
+                c[j] = 1.
+                moment = np.sum(ut * np.polynomial.legendre.legval(
+                    2. * s - 1., c) * ws, axis=1)
+                assert_allclose(moment,
+                                x[basis.element_dofs[k * e.edge_dofs + j]],
+                                atol=1e-11)
+
+
+@pytest.mark.parametrize(
+    "e",
+    [ElementTetN1(), ElementTetN2(), ElementHexN1(), ElementHexN2()]
+)
+def test_hcurl_3d_curl(e):
+    """The curl matches central finite differences."""
+    X = np.array([[.1, .2, .3, .15],
+                  [.2, .1, .25, .3],
+                  [.3, .4, .1, .2]])
+    eps = 1e-6
+    for i in range(len(e.doflocs)):
+        _, curl = e.lbasis(X, i)
+        d = np.array([[(e.lbasis(X + eps * np.eye(3)[:, [c]], i)[0][r]
+                        - e.lbasis(X - eps * np.eye(3)[:, [c]], i)[0][r])
+                       / (2. * eps) for c in range(3)] for r in range(3)])
+        fd = np.array([d[2, 1] - d[1, 2],
+                       d[0, 2] - d[2, 0],
+                       d[1, 0] - d[0, 1]])
+        assert_allclose(fd, curl, atol=1e-6 * max(1., np.abs(curl).max()))

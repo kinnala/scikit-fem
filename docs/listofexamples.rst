@@ -653,6 +653,20 @@ See the source code of :exlink:`39`
 for more information.
 
 Electromagnetism
+================
+
+Example 46: Waveguide cutoff analysis and cavity resonances
+-----------------------------------------------------------
+
+This example solves the eigenvalue problem :math:`\nabla \times \nabla \times
+E = k^2 E` with the boundary condition :math:`E \times n = 0` using Nédélec
+elements: in two dimensions for the cutoff wavenumbers of a rectangular
+waveguide, and in three dimensions for the resonances of a cubic cavity using
+the first and second order elements for tetrahedra and hexahedra.  The
+divergence-free constraint is imposed using a Lagrange multiplier which
+removes the zero eigenvalues of the gradients.
+
+See the source code of :exlink:`46` for more information.
 
 
 Miscellaneous

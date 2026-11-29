@@ -385,6 +385,12 @@ class TestEx46(TestCase):
         self.assertAlmostEqual(ex46.err1, 0, delta=1e-4)
         self.assertAlmostEqual(ex46.err2, 0, delta=1e-4)
         self.assertAlmostEqual(ex46.err3, 0, delta=1e-4)
+        # relative errors of the five lowest cavity resonances
+        for name, limit in [("1st Order Nedelec (tetrahedra)", 3e-2),
+                            ("2nd Order Nedelec (tetrahedra)", 1e-2),
+                            ("1st Order Nedelec (hexahedra)", 3e-2),
+                            ("2nd Order Nedelec (hexahedra)", 3e-3)]:
+            self.assertLess(ex46.errs3[name], limit)
 
 
 class TestEx47(TestCase):

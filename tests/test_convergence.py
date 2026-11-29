@@ -41,6 +41,10 @@ from skfem.element import (
     ElementTriRT,
     ElementTriBDM,
     ElementDG,
+    ElementTetN1,
+    ElementTetN2,
+    ElementHexN1,
+    ElementHexN2,
 )
 from skfem.assembly import FacetBasis, Basis
 from skfem.mesh import (MeshHex, MeshLine, MeshQuad, MeshTet, MeshTri,
@@ -760,3 +764,58 @@ def test_convergence_tri_rt(elem, p, nrefs, rates):
 
     for err, rate in zip(np.array(errs).T, rates):
         assert abs(np.polyfit(np.log(hs), np.log(err), 1)[0] - rate) < .15
+
+
+@pytest.mark.parametrize(
+    "mesh,elem,nrefs,rates",
+    [
+        (MeshTet, ElementTetN1, [1, 2, 3], (1., 1.)),
+        (MeshTet, ElementTetN2, [1, 2, 3], (2., 2.)),
+        # the L2 error superconverges on uniform meshes of cubes
+        (MeshHex, ElementHexN1, [1, 2, 3], (2., 1.)),
+        (MeshHex, ElementHexN2, [1, 2], (3., 2.)),
+    ]
+)
+def test_convergence_hcurl_3d(mesh, elem, nrefs, rates):
+    """The problem curl curl u + u = f with zero tangential trace."""
+
+    def exact(x):
+        s = np.sin(np.pi * x)
+        return np.array([s[1] * s[2], s[0] * s[2], s[0] * s[1]])
+
+    def exact_curl(x):
+        s, c = np.sin(np.pi * x), np.cos(np.pi * x)
+        return np.pi * np.array([s[0] * c[1] - s[0] * c[2],
+                                 s[1] * c[2] - c[0] * s[1],
+                                 c[0] * s[2] - c[1] * s[2]])
+
+    @BilinearForm
+    def bilinf(u, v, w):
+        return dot(u.curl, v.curl) + dot(u, v)
+
+    @LinearForm
+    def linf(v, w):
+        # exact is divergence-free so that curl curl u = 2 pi^2 u
+        return (2. * np.pi ** 2 + 1.) * dot(exact(w.x), v)
+
+    hs, errs = [], []
+    for n in nrefs:
+        m = mesh().refined(n)
+        basis = Basis(m, elem())
+        x = solve(*condense(bilinf.assemble(basis),
+                            linf.assemble(basis),
+                            D=basis.get_dofs()))
+        u = basis.interpolate(x)
+        X = np.asarray(basis.global_coordinates())
+        errs.append([
+            np.sqrt(np.sum(np.sum((np.asarray(u) - exact(X)) ** 2, axis=0)
+                           * basis.dx)),
+            np.sqrt(np.sum(np.sum((np.asarray(u.curl) - exact_curl(X)) ** 2,
+                                  axis=0) * basis.dx)),
+        ])
+        # the longest edge is not halved in the refinement of tetrahedra
+        hs.append(np.mean(np.linalg.norm(m.p[:, m.edges[0]]
+                                         - m.p[:, m.edges[1]], axis=0)))
+
+    for err, rate in zip(np.array(errs).T, rates):
+        assert abs(np.polyfit(np.log(hs), np.log(err), 1)[0] - rate) < .2
