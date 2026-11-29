@@ -9,6 +9,7 @@ class ElementLineHermite(ElementGlobal):
 
     nodal_dofs = 2
     maxdeg = 3
+    min_derivatives = 1
     dofnames = ['u', 'u_x']
     doflocs = np.array([[0.],
                         [0.],

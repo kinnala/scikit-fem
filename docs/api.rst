@@ -169,6 +169,7 @@ Module: skfem.element
     ElementTriSkeletonP0
     ElementTriSkeletonP1
     ElementTriBDM1
+    ElementTriBDM
     ElementTriBubble
     ElementQuad0
     ElementQuad1

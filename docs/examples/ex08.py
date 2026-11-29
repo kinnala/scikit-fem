@@ -4,7 +4,7 @@ from skfem import *
 import numpy as np
 
 m = MeshTri.init_sqsymmetric()
-e = ElementTriArgyris()
+e = ElementTriArgyris(derivatives=0)  # only the values are plotted
 
 ib = Basis(m, e, intorder=5)
 

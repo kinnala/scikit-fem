@@ -39,6 +39,7 @@ from skfem.element import (
     ElementTetMWX3,
     ElementTriP,
     ElementTriRT,
+    ElementTriBDM,
     ElementDG,
 )
 from skfem.assembly import FacetBasis, Basis
@@ -714,14 +715,17 @@ def test_convergence_tet_mwx3():
 
 
 @pytest.mark.parametrize(
-    "p,nrefs",
+    "elem,p,nrefs,rates",
     [
-        (3, [1, 2, 3]),
-        (4, [0, 1, 2]),
+        (ElementTriRT, 3, [1, 2, 3], (3, 3, 3)),
+        (ElementTriRT, 4, [0, 1, 2], (4, 4, 4)),
+        # the flux converges one order higher than with ElementTriRT
+        (ElementTriBDM, 2, [1, 2, 3], (3, 2, 2)),
+        (ElementTriBDM, 3, [1, 2, 3], (4, 3, 3)),
     ]
 )
-def test_convergence_tri_rt(p, nrefs):
-    """Mixed Poisson with the Raviart-Thomas element of degree p."""
+def test_convergence_tri_rt(elem, p, nrefs, rates):
+    """Mixed Poisson with the H(div) elements of degree p."""
 
     def exact(x):
         return np.sin(np.pi * x[0]) * np.sin(np.pi * x[1])
@@ -737,7 +741,7 @@ def test_convergence_tri_rt(p, nrefs):
     hs, errs = [], []
     for n in nrefs:
         m = MeshTri().refined(n)
-        basis = Basis(m, ElementTriRT(p) * ElementDG(ElementTriP(p - 1)),
+        basis = Basis(m, elem(p) * ElementDG(ElementTriP(p - 1)),
                       intorder=2 * p + 2)
         x = solve(mixed.assemble(basis), load.assemble(basis))
         sig, u = basis.interpolate(x)
@@ -754,5 +758,5 @@ def test_convergence_tri_rt(p, nrefs):
         ])
         hs.append(m.param())
 
-    for err in np.array(errs).T:
-        assert abs(np.polyfit(np.log(hs), np.log(err), 1)[0] - p) < .15
+    for err, rate in zip(np.array(errs).T, rates):
+        assert abs(np.polyfit(np.log(hs), np.log(err), 1)[0] - rate) < .15

@@ -220,7 +220,7 @@ with respect to documented and/or tested features.
 - Added: `Mesh.save_npy/load_npy` with better performance for larger meshes (in comparison to `Mesh.save/load`)
 - Added: `Basis.interpolate_multiple` for a simultaneous interpolation of multiple solution vectors
 - Added: `MappingManifold` for assembling forms over embedded paths or surfaces (see new example ex57.py)
-- Added: New elements: `ElementQuadDPC` and `ElementHexDPC` (discontinuous degree `p` elements with orthonormal Legendre basis), `ElementTetMorley` and `ElementTetMWX3` (tetrahedral Morley-Wang-Xu elements), `ElementLineBubble`, `ElementTriBubble` and `ElementTetBubble` (standalone interior bubble elements), `ElementTriP` (high order triangle elements), `ElementTriRT` (high order Raviart-Thomas elements)
+- Added: New elements: `ElementQuadDPC` and `ElementHexDPC` (discontinuous degree `p` elements with orthonormal Legendre basis), `ElementTetMorley` and `ElementTetMWX3` (tetrahedral Morley-Wang-Xu elements), `ElementLineBubble`, `ElementTriBubble` and `ElementTetBubble` (standalone interior bubble elements), `ElementTriP` (high order triangle elements), `ElementTriRT` (high order Raviart-Thomas elements), `ElementTriBDM` (high order Brezzi-Douglas-Marini elements)
 - Added: `skfem.visuals.web`, an interactive WebGL viewer (with Canvas fallback); try `basis.plot(u, 'web').show()`
 - Added: `Mesh.with_paths` and `Mesh.paths` for tagging sets of edges (paths) of 3D meshes
 - Added: `EdgeBasis` for integrating over the edges of 3D meshes

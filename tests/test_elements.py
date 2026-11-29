@@ -30,6 +30,13 @@ from skfem.element import (
     ElementTriP4,
     ElementTriP,
     ElementTriRT,
+    ElementTriBDM,
+    ElementLineHermite,
+    ElementTriP1G,
+    ElementTriP2G,
+    ElementTri15ParamPlate,
+    ElementQuad2G,
+    ElementHexC1,
     ElementTriRT1,
     ElementTriRT2,
     ElementTriBDM1,
@@ -851,6 +858,8 @@ def _facet_jumps(m, e, x):
         ElementTriHHJ1(),
         ElementTriRT(3),
         ElementTriRT(5),
+        ElementTriBDM(2),
+        ElementTriBDM(4),
     ]
 )
 def test_tri_piola_facet_dof_orientation(m, e):
@@ -868,17 +877,28 @@ def test_tri_n3_facet_basis():
     assert np.asarray(fbasis.interpolate(x)).shape[1] == len(fbasis.find)
 
 
-@pytest.mark.parametrize("p", [1, 2, 3, 4, 6])
-def test_tri_rt_facet_moments(p):
+@pytest.mark.parametrize(
+    "e",
+    [
+        ElementTriRT(1),
+        ElementTriRT(2),
+        ElementTriRT(3),
+        ElementTriRT(4),
+        ElementTriRT(6),
+        ElementTriBDM(1),
+        ElementTriBDM(2),
+        ElementTriBDM(4),
+    ]
+)
+def test_tri_rt_facet_moments(e):
     """The facet DOFs are the moments of the normal component against the
     Legendre polynomials, defined using the global facet normal and the
     direction of increasing global vertex indices."""
     m = _unsorted_tri()
     m = MeshTri(m.p + .05 * np.sin(5. * m.p[::-1]), m.t, sort_t=False)
-    e = ElementTriRT(p)
     basis = Basis(m, e)
     x = np.random.default_rng(0).random(basis.N)
-    fbasis = [InteriorFacetBasis(m, e, side=i, intorder=2 * p)
+    fbasis = [InteriorFacetBasis(m, e, side=i, intorder=2 * e.p + 1)
               for i in range(2)]
     find = fbasis[0].find
     X = np.asarray(fbasis[0].global_coordinates())
@@ -888,7 +908,7 @@ def test_tri_rt_facet_moments(p):
     for fb in fbasis:
         un = np.einsum('i...,i...', np.asarray(fb.interpolate(x)),
                        fbasis[0].normals)
-        for j in range(p):
+        for j in range(e.facet_dofs):
             c = np.zeros(j + 1)
             c[j] = 1.
             moment = np.sum(un * np.polynomial.legendre.legval(2. * s - 1.,
@@ -898,10 +918,13 @@ def test_tri_rt_facet_moments(p):
                             atol=1e-10)
 
 
-@pytest.mark.parametrize("p", [1, 2, 3, 4, 5])
-def test_tri_rt_divergence(p):
+@pytest.mark.parametrize(
+    "e",
+    [ElementTriRT(p) for p in [1, 2, 3, 4, 5]]
+    + [ElementTriBDM(p) for p in [1, 2, 3, 4, 5]]
+)
+def test_tri_rt_divergence(e):
     """The divergence matches central finite differences."""
-    e = ElementTriRT(p)
     X = np.array([[.2, .3, .1, .6],
                   [.1, .25, .7, .2]])
     eps = 1e-6
@@ -914,15 +937,17 @@ def test_tri_rt_divergence(p):
 
 
 @pytest.mark.parametrize(
-    "p,elem",
+    "e,elem",
     [
-        (1, ElementTriRT1),
-        (2, ElementTriRT2),
+        (ElementTriRT(1), ElementTriRT1),
+        (ElementTriRT(2), ElementTriRT2),
+        (ElementTriBDM(1), ElementTriBDM1),
     ]
 )
-def test_tri_rt_same_space(p, elem):
-    """ElementTriRT gives the same mixed Poisson solution as the existing
-    elements of the same degree."""
+def test_tri_rt_same_space(e, elem):
+    """ElementTriRT and ElementTriBDM give the same mixed Poisson solution as
+    the existing elements of the same degree."""
+    p = e.p
     m = _unsorted_tri()
 
     @BilinearForm
@@ -934,10 +959,88 @@ def test_tri_rt_same_space(p, elem):
         return -np.sin(np.pi * w.x[0]) * v
 
     sols = []
-    for e in [ElementTriRT(p), elem()]:
-        basis = Basis(m, e * ElementDG(ElementTriP(p - 1) if p > 1
-                                       else ElementTriP0()))
+    for E in [e, elem()]:
+        basis = Basis(m, E * ElementDG(ElementTriP(p - 1) if p > 1
+                                       else ElementTriP0()),
+                      intorder=4)
         x = solve(mixed.assemble(basis), load.assemble(basis))
         sols.append([np.asarray(f) for f in basis.interpolate(x)])
     for f, g in zip(*sols):
         assert_allclose(f, g, atol=1e-12)
+
+
+@pytest.mark.parametrize("e", [ElementTriRT(3, derivatives=1),
+                               ElementTriBDM(2, derivatives=1)])
+def test_tri_rt_gradient(e):
+    """The gradient of a projected polynomial field is exact on distorted
+    meshes with unsorted element vertices."""
+    m = _unsorted_tri()
+    m = MeshTri(m.p + .05 * np.sin(5. * m.p[::-1]), m.t, sort_t=False)
+
+    def fun(x):
+        return np.array([x[0] ** 2 - x[1], x[0] * x[1] + 2. * x[1] ** 2])
+
+    def gradfun(x):
+        return np.array([[2. * x[0], -1. + 0. * x[0]],
+                         [x[1], x[0] + 4. * x[1]]])
+
+    y = Basis(m, e).project(fun)
+    for basis in [Basis(m, e), FacetBasis(m, e)]:
+        u = basis.interpolate(y)
+        X = np.asarray(basis.global_coordinates())
+        assert_allclose(np.asarray(u), fun(X), atol=1e-12)
+        assert_allclose(np.asarray(u.grad), gradfun(X), atol=1e-11)
+
+
+@pytest.mark.parametrize(
+    "m,e",
+    [
+        (MeshLine().refined(2), ElementLineHermite),
+        (MeshTri().refined(1), ElementTriHermite),
+        (MeshTri().refined(1), ElementTriMorley),
+        (MeshTri().refined(1), ElementTriP1G),
+        (MeshTri().refined(1), ElementTriP2G),
+        (MeshTri().refined(1), ElementTriArgyris),
+        (MeshTri().refined(1), ElementTri15ParamPlate),
+        (MeshQuad().refined(1), ElementQuadBFS),
+        (MeshQuad().refined(1), ElementQuad2G),
+        (MeshHex(), ElementHexC1),
+        (MeshTet(), ElementTetMorley),
+        (MeshTet(), ElementTetMWX3),
+    ]
+)
+def test_element_global_derivatives(m, e):
+    """The highest order of derivatives can be changed without changing the
+    basis; the DOFs use their own derivatives, see min_derivatives."""
+    names = ['grad', 'hess', 'grad3']
+    basis = Basis(m, e())
+    for derivatives in [0, 1, 2, 3]:
+        other = Basis(m, e(derivatives=derivatives))
+        for f, g in zip(basis.basis, other.basis):
+            assert_allclose(np.asarray(g[0]), np.asarray(f[0]), atol=1e-10)
+            for k, name in enumerate(names, start=1):
+                if k > derivatives:
+                    assert getattr(g[0], name) is None
+                elif getattr(f[0], name) is not None:
+                    assert_allclose(getattr(g[0], name),
+                                    getattr(f[0], name),
+                                    atol=1e-10)
+
+
+def test_element_global_min_derivatives():
+    """A too low min_derivatives is reported."""
+
+    class ElementTriArgyrisBroken(ElementTriArgyris):
+        min_derivatives = 0
+
+    with pytest.raises(ValueError):
+        Basis(MeshTri(), ElementTriArgyrisBroken(derivatives=0))
+
+
+def test_tri_rt_derivatives():
+    """The gradient of ElementTriRT and ElementTriBDM is optional."""
+    m = MeshTri().refined(1)
+    for e in [ElementTriRT(2), ElementTriBDM(2)]:
+        assert Basis(m, e).basis[0][0].grad is None
+    with pytest.raises(ValueError):
+        ElementTriBDM(2, derivatives=2)

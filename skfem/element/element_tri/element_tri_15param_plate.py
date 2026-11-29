@@ -10,6 +10,7 @@ class ElementTri15ParamPlate(ElementGlobal):
     nodal_dofs = 3
     facet_dofs = 2
     maxdeg = 4
+    min_derivatives = 1
     dofnames = ['u', 'u_x', 'u_y', 'u', 'u_n']
     doflocs = np.array([[0., 0.],
                         [0., 0.],
