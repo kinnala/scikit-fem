@@ -13,7 +13,8 @@ from skfem import (BilinearForm, LinearForm, Basis, FacetBasis, MeshTri,
                    ElementTetRT1, ElementHexRT1, ElementTriN3, ElementQuadN1,
                    ElementTetN1, ElementTriP3, ElementTriP4,
                    ElementTriP1DG, ElementQuad1, ElementHexN1,
-                   ElementTetN2, ElementHexN2, ElementTetP)
+                   ElementTetN2, ElementHexN2, ElementTetLagrange,
+                   ElementQuadRT1)
 from skfem.helpers import (dot, grad, inner, ddot, sym_grad, div, curl,
                            mul)
 from skfem.models.elasticity import linear_stress
@@ -517,16 +518,84 @@ def test_trace_cache():
 
 @pytest.mark.parametrize("make,form", [
     (lambda: Basis(MeshTet().refined(1), ElementTetN2()), _hcurl3),
-    (lambda: Basis(MeshHex().refined(1), ElementHexN2()), _hcurl3),
-    (lambda: Basis(MeshTet().refined(1), ElementTetP(3)), laplace),
     (lambda: Basis(MeshTet().refined(1), ElementTetN2() * ElementTetP2()),
      lambda E, p, F, q, w: (dot(curl(E), curl(F)) + dot(E, grad(q))
                             + dot(F, grad(p)))),
 ])
-def test_fallback_custom_orientation(make, form):
-    """Elements combining several reference functions in the orientation,
-    i.e. ElementHcurlMoments, are assembled in Python."""
+def test_fallback_general_transformation(make, form):
+    """Elements combining several reference functions in the DOF
+    transformations, e.g. ElementTetN2, are assembled in Python."""
     basis = make()
-    with pytest.warns(UserWarning, match="Custom orientation"):
+    with pytest.warns(UserWarning, match="General DOF transformation"):
         B = CBilinearForm(form).assemble(basis)
     assert abs(BilinearForm(form).assemble(basis) - B).max() < 1e-12
+
+
+def _permuted(m, seed=0):
+    """Permute the vertices of each element of a tetrahedral mesh."""
+    t = m.t.copy()
+    rng = np.random.default_rng(seed)
+    for k in range(t.shape[1]):
+        t[:, k] = t[rng.permutation(4), k]
+    return MeshTet(m.p, t, sort_t=False)
+
+
+@pytest.mark.parametrize("make,form", [
+    (lambda: Basis(_permuted(MeshTet().refined(1)), ElementTetLagrange(3)),
+     laplace),
+    (lambda: Basis(_permuted(MeshTet().refined(1)), ElementTetLagrange(4)),
+     laplace),
+    (lambda: Basis(MeshHex().refined(1), ElementHexN2()), _hcurl3),
+])
+def test_signed_permutation_transformation(make, form):
+    """The DOF transformations which permute the basis functions and change
+    their signs are supported."""
+    basis = make()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        B = CBilinearForm(form).assemble(basis)
+    A = BilinearForm(form).assemble(basis)
+    assert abs(A - B).max() < 1e-12 * abs(A).max()
+
+
+def _inverted(m, seed=0):
+    """Permute the vertices of each element of a simplex mesh, so that some
+    of the elements are inverted."""
+    t = m.t.copy()
+    rng = np.random.default_rng(seed)
+    for k in range(t.shape[1]):
+        t[:, k] = t[rng.permutation(t.shape[0]), k]
+    return type(m)(m.p, t, sort_t=False)
+
+
+def _inverted_quad():
+    """Reverse the vertices of some of the quadrilaterals."""
+    m = MeshQuad().refined(2)
+    return MeshQuad(m.p, np.array([c[::-1] if k % 3 == 0 else c
+                                   for k, c in enumerate(m.t.T)]).T)
+
+
+@pytest.mark.parametrize("m,e,form", [
+    (_inverted(MeshTri().refined(2)), ElementTriRT1(),
+     lambda u, v, w: dot(u, v) + div(u) * div(v) * (1. + w.x[0])),
+    (_inverted(MeshTri().refined(2)), ElementTriBDM1(),
+     lambda u, v, w: dot(u, v) + div(u) * div(v)),
+    (_inverted(MeshTri().refined(2)), ElementTriN3(),
+     lambda u, v, w: dot(u, v) + curl(u) * curl(v)),
+    (_inverted_quad(), ElementQuadRT1(),
+     lambda u, v, w: dot(u, v) + div(u) * div(v)),
+    (_inverted_quad(), ElementQuadN1(),
+     lambda u, v, w: dot(u, v) + curl(u) * curl(v)),
+    (_inverted(MeshTet().refined(1)), ElementTetRT1(),
+     lambda u, v, w: dot(u, v) + div(u) * div(v) * (1. + w.x[2])),
+    (_inverted(MeshTet().refined(1)), ElementTetN1(), _hcurl3),
+])
+def test_piola_inverted_elements(m, e, form):
+    """The Piola transformations agree with Python assembly also if some of
+    the elements are inverted."""
+    basis = Basis(m, e)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        B = CBilinearForm(form).assemble(basis)
+    A = BilinearForm(form).assemble(basis)
+    assert abs(A - B).max() < 1e-12 * abs(A).max()

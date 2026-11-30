@@ -2,6 +2,7 @@ import numpy as np
 
 from ..element_h1 import ElementH1
 from ...refdom import RefTri
+from ..element_transforms import edge_moments
 
 
 def _scaled_legendre(n, s, t):
@@ -58,6 +59,8 @@ class ElementTriP(ElementH1):
     nodal_dofs = 1
     refdom = RefTri
 
+    _transform_params = ('p',)
+
     def __init__(self, p):
         if p < 1:
             raise ValueError("p < 1 not supported.")
@@ -74,9 +77,10 @@ class ElementTriP(ElementH1):
                           for n in range(p - 2)
                           for i in range(n, -1, -1)]
 
-    def reversed_facet_dof(self, j):
-        # L_k(-s) = (-1) ** k L_k(s) where k = j + 2
-        return j, (-1.) ** j
+    def _entity_dof_matrix(self, kind, vertices, basis):
+        # the moments of the derivative along the facet
+        return edge_moments(self, vertices, basis, self.facet_dofs,
+                            lambda phi, dphi, t: t @ dphi, shift=1)
 
     def lbasis(self, X, i):
         x, y = X

@@ -2,6 +2,7 @@ import numpy as np
 
 from ..element_matrix import ElementMatrix
 from ...refdom import RefTri
+from ..element_transforms import edge_moments, entity_normal
 
 
 class ElementTriHHJ1(ElementMatrix):
@@ -22,9 +23,13 @@ class ElementTriHHJ1(ElementMatrix):
                         [np.nan, np.nan]])
     refdom = RefTri
 
-    def reversed_facet_dof(self, j):
-        # the facet DOFs are symmetric with respect to the facet midpoint
-        return self.facet_dofs - 1 - j, 1.
+    _transform_params = ()
+
+    def _entity_dof_matrix(self, kind, vertices, basis):
+        # the moments of the normal-normal component
+        n = entity_normal(self.refdom, vertices)
+        return edge_moments(self, vertices, basis, self.facet_dofs,
+                            lambda phi, dphi, t: n @ (n @ phi))
 
     def lbasis(self, X, i):
         x, y = X
@@ -73,6 +78,8 @@ class ElementTriHHJ0(ElementMatrix):
                         [0.5, 0.5],
                         [0.0, 0.5]])
     refdom = RefTri
+
+    _transform_params = ()
 
     def lbasis(self, X, i):
         x, y = X

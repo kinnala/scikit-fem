@@ -15,6 +15,8 @@ class ElementTriN1(ElementHcurl):
                         [.0, .5]])
     refdom = RefTri
 
+    _transform_params = ()
+
     def lbasis(self, X, i):
         x, y = X
 

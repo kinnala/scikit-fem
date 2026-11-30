@@ -18,6 +18,8 @@ class ElementHexRT1(ElementHdiv):
                         [0.0, 0.5, 0.5]])
     refdom = RefHex
 
+    _transform_params = ()
+
     def lbasis(self, X, i):
         x, y, z = X
 

@@ -16,6 +16,8 @@ class ElementTetRT1(ElementHdiv):
                         [.5, .5, .5]])
     refdom = RefTet
 
+    _transform_params = ()
+
     def lbasis(self, X, i):
         x, y, z = X
 

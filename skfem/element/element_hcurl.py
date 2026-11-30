@@ -1,31 +1,21 @@
 import numpy as np
 from .element import Element
+from .element_transforms import entity_means, entity_tangents
 from .discrete_field import DiscreteField
 
 
 class ElementHcurl(Element):
     """:math:`H(curl)`-conforming basis defined through a reference element."""
 
-    def orient(self, mapping, i, tind=None):
-        """Orientation based on the edge node indexing."""
-        if tind is None:
-            tind = slice(None)
-        divide_by = (self.facet_dofs
-                     if mapping.mesh.dim() == 2
-                     else self.edge_dofs)
-        ix = int(i / divide_by)
-        if mapping.mesh.dim() == 2 and ix >= self.refdom.nfacets:
-            # no orientation required for interior DOFs => return 1
-            ori = np.ones(mapping.mesh.t.shape[1], dtype=np.int32)
-            return ori[tind]
-        if mapping.mesh.dim() == 3:
-            t1, t2 = mapping.mesh.refdom.edges[ix]
-        elif mapping.mesh.dim() == 2:
-            t1, t2 = mapping.mesh.refdom.facets[ix]
-        else:
-            raise NotImplementedError("The element type not supported.")
-        ori = 1 - 2 * (mapping.mesh.t[t1] > mapping.mesh.t[t2])
-        return ori[tind]
+    def _entity_dof_matrix(self, kind, vertices, basis):
+        """The mean of the tangential component over an edge; the tangent
+        changes sign with the order of the vertices."""
+        ndofs = self.edge_dofs if self.dim == 3 else self.facet_dofs
+        if kind != ('edge' if self.dim == 3 else 'facet') or ndofs != 1:
+            raise NotImplementedError("{} must define _entity_dof_matrix."
+                                      .format(type(self).__name__))
+        t = entity_tangents(self.refdom, vertices)[:, 0]
+        return entity_means(self, vertices, basis, lambda phi: t @ phi)
 
     def gbasis(self, mapping, X, i, tind=None):
         """Covariant Piola transformation."""
@@ -33,32 +23,30 @@ class ElementHcurl(Element):
         DF = mapping.DF(X, tind)
         invDF = mapping.invDF(X, tind)
         detDF = mapping.detDF(X, tind)
-        orient = self.orient(mapping, i, tind)
-        if sign is not None:
-            orient = orient * sign
+        sign = np.ones(DF.shape[2]) if sign is None else sign
         if mapping.mesh.dim() == 3:
             if len(X.shape) == 2 and phi.ndim == 2:
                 return (DiscreteField(
-                    value=np.einsum('ijkl,il,k->jkl', invDF, phi, orient),
+                    value=np.einsum('ijkl,il,k->jkl', invDF, phi, sign),
                     curl=np.einsum('ijkl,jl,kl->ikl', DF, dphi,
-                                   1. / detDF * orient[:, None]),
+                                   1. / detDF * sign[:, None]),
                 ),)
             elif len(X.shape) == 3 or phi.ndim == 3:
                 return (DiscreteField(
-                    value=np.einsum('ijkl,ikl,k->jkl', invDF, phi, orient),
+                    value=np.einsum('ijkl,ikl,k->jkl', invDF, phi, sign),
                     curl=np.einsum('ijkl,jkl,kl->ikl', DF, dphi,
-                                   1. / detDF * orient[:, None]),
+                                   1. / detDF * sign[:, None]),
                 ),)
         else:
             if len(X.shape) == 2 and phi.ndim == 2:
                 return (DiscreteField(
-                    value=np.einsum('ijkl,il,k->jkl', invDF, phi, orient),
-                    curl=dphi / detDF * orient[:, None],
+                    value=np.einsum('ijkl,il,k->jkl', invDF, phi, sign),
+                    curl=dphi / detDF * sign[:, None],
                 ),)
             elif len(X.shape) == 3 or phi.ndim == 3:
                 return (DiscreteField(
-                    value=np.einsum('ijkl,ikl,k->jkl', invDF, phi, orient),
-                    curl=dphi / detDF * orient[:, None],
+                    value=np.einsum('ijkl,ikl,k->jkl', invDF, phi, sign),
+                    curl=dphi / detDF * sign[:, None],
                 ),)
         raise NotImplementedError
 

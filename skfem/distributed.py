@@ -55,9 +55,6 @@ class DistributedMesh:
     facets: ndarray
     elements: ndarray
     boundary_facets: ndarray  #: local indices of the global boundary facets
-    #: global index of the first element of each local facet, i.e.
-    #: ``f2t[0]`` of the global mesh, for orienting the facets consistently
-    facet_first: ndarray
     comm: Any = None
 
     def __getstate__(self):
@@ -110,7 +107,6 @@ def _local_part(mesh: Mesh, mship: ndarray, rank: int) -> Mesh:
         facets=facets,
         elements=subix,
         boundary_facets=np.nonzero(is_boundary[facets])[0].astype(np.int32),
-        facet_first=mesh.f2t[0, facets].astype(np.int32),
     )
     return sub
 

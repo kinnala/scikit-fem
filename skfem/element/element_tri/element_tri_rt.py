@@ -1,11 +1,13 @@
 import numpy as np
-from numpy.polynomial.legendre import leggauss, legval
 
 from ..element_hdiv import ElementHdiv
+from ..element_dofs import ElementDOFs
 from ..discrete_field import DiscreteField
 from ...refdom import RefTri
 from ...quadrature import get_quadrature
 from ..orthogonal import dubiner_tri
+from ..element_transforms import (edge_moments, entity_normal,
+                                  interior_moments)
 
 
 def _vector_dubiner(v, vx, vy, with_grad):
@@ -21,7 +23,7 @@ def _vector_dubiner(v, vx, vy, with_grad):
     return phi, div, grad
 
 
-class _ElementTriHdiv(ElementHdiv):
+class _ElementTriHdiv(ElementDOFs, ElementHdiv):
     """Common parts of the triangular H(div) elements of degree p.
 
     The facet DOFs are the moments of the normal component against the
@@ -54,8 +56,7 @@ class _ElementTriHdiv(ElementHdiv):
         Xq, Wq = get_quadrature(self.refdom, 2 * p)
         self._scale = 1. / np.sqrt(np.sum(dubiner_tri(deg, Xq)[0] ** 2 * Wq,
                                           axis=1))
-        self._coeffs = np.linalg.inv(self._dof_matrix()).T
-        self._X = np.array([])
+        self._init_dofs()
 
     def _eval_dubiner(self, X):
         v, dv, deg = dubiner_tri(self._deg, X)
@@ -72,53 +73,16 @@ class _ElementTriHdiv(ElementHdiv):
         """Evaluate the vector valued test functions of the interior DOFs."""
         raise NotImplementedError
 
-    def _dof_matrix(self):
-        """Evaluate the DOFs for the basis of the polynomial space."""
-        rows = []
-        # normal moments on the facets
-        s, w = leggauss(self.p + 1)
-        s, w = (s + 1.) / 2., w / 2.
-        P = self.refdom.p
-        for a, b in self.refdom.facets:
-            tangent = P[:, b] - P[:, a]
-            length = np.linalg.norm(tangent)
-            normal = np.array([tangent[1], -tangent[0]]) / length
-            if np.dot(normal, P[:, a] - P.mean(axis=1)) < 0:
-                normal = -normal
-            phi = self._eval_space(P[:, [a]] + tangent[:, None] * s)[0]
-            un = np.einsum('i,kiq->kq', normal, phi)
-            for j in range(self.facet_dofs):
-                c = np.zeros(j + 1)
-                c[j] = 1.
-                rows.append(np.sum(un * legval(2. * s - 1., c) * w,
-                                   axis=1) * length)
-        # moments against vector valued test functions in the interior
-        if self.interior_dofs > 0:
-            X, W = get_quadrature(self.refdom, 2 * self.p)
-            phi = self._eval_space(X)[0]
-            for q in self._interior_tests(X):
-                rows.append(np.sum(np.einsum('kiq,iq->kq', phi, q) * W,
-                                   axis=1))
-        return np.array(rows)
+    def _entity_dofs(self, kind, vertices, basis, evaluate):
+        # the moments of the normal component
+        n = entity_normal(self.refdom, vertices)
+        return edge_moments(self, vertices, basis, self.facet_dofs,
+                            lambda phi, dphi, t: n @ phi, evaluate=evaluate)
 
-    def reversed_facet_dof(self, j):
-        # P_j(-s) = (-1) ** j P_j(s)
-        return j, (-1.) ** j
-
-    def _space_at(self, X, i, components):
-        """Evaluate the given components of the i'th basis function, i.e.
-        0 for the value, 1 for the divergence and 2 for the gradient."""
-        if i < 0 or i >= 3 * self.facet_dofs + self.interior_dofs:
-            self._index_error()
-        if self._X.shape != X.shape or (self._X != X).any():
-            self._X = X.copy()
-            self._space = self._eval_space(X)
-        return tuple(np.einsum('k,k...->...', self._coeffs[i],
-                               self._space[c])
-                     for c in components)
-
-    def lbasis(self, X, i):
-        return self._space_at(X, i, (0, 1))
+    def _interior_dofs(self, basis, evaluate):
+        # the moments against vector valued test functions
+        return interior_moments(self, self._interior_tests, 2 * self.p,
+                                basis, evaluate)
 
     def gbasis(self, mapping, X, i, tind=None):
         """Contravariant Piola transformation.
@@ -133,16 +97,15 @@ class _ElementTriHdiv(ElementHdiv):
         from ...mapping import MappingAffine
         if not isinstance(mapping, MappingAffine):
             return (field,)
-        # the facet DOFs only change sign, see reversed_facet_dof
+        # the facet DOFs only change sign
         _, _, sign = self._oriented_lbasis(mapping, X, i, tind)
-        orient = self.orient(mapping, i, tind)
-        if sign is not None:
-            orient = orient * sign
         G, = self._space_at(X, i, (2,))
         DF = mapping.DF(X, tind)
         invDF = mapping.invDF(X, tind)
         detDF = mapping.detDF(X, tind)
-        weight = orient[:, None] / np.abs(detDF)
+        weight = 1. / detDF
+        if sign is not None:
+            weight = weight * sign[:, None]
         if G.ndim == 3:
             grad = np.einsum('iakl,abl,bjkl,kl->ijkl', DF, G, invDF, weight)
         else:
@@ -171,6 +134,8 @@ class ElementTriRT(_ElementTriHdiv):
         divergence.
 
     """
+
+    _transform_params = ('p',)
 
     def __init__(self, p, derivatives=0):
         if p < 1:
@@ -218,6 +183,8 @@ class ElementTriBDM(_ElementTriHdiv):
         divergence.
 
     """
+
+    _transform_params = ('p',)
 
     def __init__(self, p, derivatives=0):
         if p < 1:

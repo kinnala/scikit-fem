@@ -15,6 +15,8 @@ class ElementTriRT1(ElementHdiv):
                         [.0, .5]])
     refdom = RefTri
 
+    _transform_params = ()
+
     def lbasis(self, X, i):
         x, y = X
 

@@ -1,16 +1,28 @@
 import numpy as np
 
-from ..element_hcurl_moments import ElementHcurlMoments, _cross_matrix
+from ..element_hcurl import ElementHcurl
+from ..element_dofs import (ElementDOFs, curl_from_jacobian,
+                            entity_midpoints, orthonormal_combinations)
+from ..element_transforms import edge_moments, face_tangential_moments
 from ..orthogonal import dubiner_tet
 from ...refdom import RefTet
+from ...quadrature import get_quadrature
 
 
-class ElementTetN2(ElementHcurlMoments):
+def _cross_matrix(e):
+    """The Jacobian of x -> x times e."""
+    return np.array([[0., e[2], -e[1]],
+                     [-e[2], 0., e[0]],
+                     [e[1], -e[0], 0.]])
+
+
+class ElementTetN2(ElementDOFs, ElementHcurl):
     """The second order Nédélec element of the first kind.
 
     The DOFs are the moments of the tangential component against the
     Legendre polynomials of degree one on the edges and the mean values of
-    the two tangential components on the faces.
+    the two tangential components on the faces.  The basis is computed from
+    an L2 orthonormal basis of the polynomial space.
 
     """
 
@@ -23,8 +35,26 @@ class ElementTetN2(ElementHcurlMoments):
     # the polynomial degree
     k = 2
 
+    _transform_params = ()
+
     def __init__(self):
-        self._init()
+        X, W = get_quadrature(self.refdom, 2 * self.maxdeg)
+        self._R = orthonormal_combinations(self._candidates(X)[0], W)
+        self.doflocs = entity_midpoints(self)
+        self._init_dofs()
+
+    def _eval_space(self, X):
+        F, J = self._candidates(X)
+        return (np.einsum('kc,ci...->ki...', self._R, F),
+                curl_from_jacobian(np.einsum('kc,cij...->kij...', self._R, J)))
+
+    def _entity_dofs(self, kind, vertices, basis, evaluate):
+        if kind == 'edge':
+            return edge_moments(self, vertices, basis, self.edge_dofs,
+                                lambda phi, dphi, t: t @ phi,
+                                evaluate=evaluate)
+        return face_tangential_moments(self, vertices, basis,
+                                       self.facet_dofs, evaluate)
 
     def _candidates(self, X):
         """The fields e_c psi and (x times e_c) psi where psi are the

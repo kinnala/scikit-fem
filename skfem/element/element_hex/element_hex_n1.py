@@ -13,6 +13,8 @@ class ElementHexN1(ElementHcurl):
     refdom = RefHex
     doflocs = np.array([RefHex.p[:, e].mean(axis=1) for e in RefHex.edges])
 
+    _transform_params = ()
+
     def lbasis(self, X, i):
         if i < 0 or i >= 12:
             self._index_error()

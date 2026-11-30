@@ -18,6 +18,8 @@ class ElementTetN1(ElementHcurl):
                         [0., .5, .5]])
     refdom = RefTet
 
+    _transform_params = ()
+
     def lbasis(self, X, i):
         x, y, z = X
 

@@ -3,6 +3,7 @@ import numpy as np
 
 from ...refdom import RefQuad
 from ..element_line import ElementLinePp
+from ..element_transforms import edge_moments
 
 
 logger = logging.getLogger(__name__)
@@ -13,6 +14,8 @@ class ElementQuadP(ElementLinePp):
 
     nodal_dofs = 1
     refdom = RefQuad
+
+    _transform_params = ('p',)
 
     def __init__(self, p):
 
@@ -34,9 +37,10 @@ class ElementQuadP(ElementLinePp):
         self.p = p
         self._X = np.array([])
 
-    def reversed_facet_dof(self, j):
-        # L_k(1 - x) = (-1) ** k L_k(x) where k = j + 2
-        return j, (-1.) ** j
+    def _entity_dof_matrix(self, kind, vertices, basis):
+        # the moments of the derivative along the facet
+        return edge_moments(self, vertices, basis, self.facet_dofs,
+                            lambda phi, dphi, t: t @ dphi, shift=1)
 
     def lbasis(self, X, i):
         x, y = X

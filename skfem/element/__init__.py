@@ -36,7 +36,7 @@ from .element_tet import (ElementTetP0, ElementTetP1, ElementTetP2,  # noqa
                           ElementTetCR, ElementTetCCR, ElementTetSkeletonP0,
                           ElementTetBubble, ElementTetMorley,
                           ElementTetMWX3,
-                          ElementTetN2, ElementTetP)
+                          ElementTetN2, ElementTetLagrange)
 from .element_hex import (ElementHex0, ElementHex1, ElementHex2,  # noqa
                           ElementHexS2, ElementHex1DG, ElementHexRT1,
                           ElementHexSkeleton0, ElementHexC1, ElementHexDPC,
@@ -158,7 +158,7 @@ __all__ = [
     "ElementTetRT1",
     "ElementTetN1",
     "ElementTetN2",
-    "ElementTetP",
+    "ElementTetLagrange",
     "ElementTetMini",
     "ElementTetCR",
     "ElementTetCCR",

@@ -1,17 +1,25 @@
 import numpy as np
 
-from ..element_hcurl_moments import ElementHcurlMoments, _legendre
+from numpy.polynomial.legendre import legval
+
+from ..element_hcurl import ElementHcurl
+from ..element_dofs import (ElementDOFs, curl_from_jacobian,
+                            entity_midpoints, orthonormal_combinations)
+from ..element_transforms import (edge_moments, face_tangential_moments,
+                                  interior_moments)
 from ..orthogonal import legendre
 from ...refdom import RefHex
+from ...quadrature import get_quadrature
 
 
-class ElementHexN2(ElementHcurlMoments):
+class ElementHexN2(ElementDOFs, ElementHcurl):
     """The second order Nédélec element of the first kind.
 
     The DOFs are the moments of the tangential component against the
     Legendre polynomials of degree one on the edges, the moments of the two
     tangential components against the Legendre polynomials of degree one in
-    the same direction on the faces, and six moments in the interior.
+    the same direction on the faces, and six moments in the interior.  The
+    basis is computed from an L2 orthonormal basis of the polynomial space.
 
     """
 
@@ -26,8 +34,30 @@ class ElementHexN2(ElementHcurlMoments):
     # the polynomial degree
     k = 2
 
+    _transform_params = ()
+
     def __init__(self):
-        self._init()
+        X, W = get_quadrature(self.refdom, 2 * self.maxdeg)
+        self._R = orthonormal_combinations(self._candidates(X)[0], W)
+        self.doflocs = entity_midpoints(self)
+        self._init_dofs()
+
+    def _eval_space(self, X):
+        F, J = self._candidates(X)
+        return (np.einsum('kc,ci...->ki...', self._R, F),
+                curl_from_jacobian(np.einsum('kc,cij...->kij...', self._R, J)))
+
+    def _entity_dofs(self, kind, vertices, basis, evaluate):
+        if kind == 'edge':
+            return edge_moments(self, vertices, basis, self.edge_dofs,
+                                lambda phi, dphi, t: t @ phi,
+                                evaluate=evaluate)
+        return face_tangential_moments(self, vertices, basis,
+                                       self.facet_dofs, evaluate)
+
+    def _interior_dofs(self, basis, evaluate):
+        return interior_moments(self, self._interior_tests,
+                                2 * self.maxdeg + 2, basis, evaluate)
 
     def _candidates(self, X):
         """The fields e_c L_a(x) L_b(y) L_c(z) with tensor products of the
@@ -57,6 +87,6 @@ class ElementHexN2(ElementHcurlMoments):
         for c in range(3):
             for j in range(2):
                 q = np.zeros_like(X)
-                q[c] = _legendre(j, X[c])
+                q[c] = legval(2. * X[c] - 1., np.eye(j + 1)[j])
                 tests.append(q)
         return tests
