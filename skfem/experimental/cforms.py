@@ -96,7 +96,7 @@ from skfem.mapping import MappingAffine, MappingIsoparametric
 from skfem.assembly.form import BilinearForm, LinearForm
 from skfem.assembly.form.form import FormExtraParams
 from skfem.element import element_transforms
-from skfem.element import (DiscreteField, Element, ElementComposite,
+from skfem.element import (DiscreteField, ElementComposite,
                            ElementDG, ElementH1, ElementHcurl, ElementHdiv,
                            ElementVector)
 
@@ -580,9 +580,6 @@ def _describe(elem, nbfun: int):
         if isinstance(elem, base):
             if type(elem).gbasis is not base.gbasis:
                 raise _Unsupported("Custom gbasis in " + type(elem).__name__)
-            if type(elem)._oriented_lbasis is not Element._oriented_lbasis:
-                raise _Unsupported("Custom orientation in "
-                                   + type(elem).__name__)
             return [_Field(kind)], [
                 _Group(elem, kind, 0, None, [(i, i) for i in range(nbfun)])
             ]

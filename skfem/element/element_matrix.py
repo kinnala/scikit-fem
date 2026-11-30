@@ -1,10 +1,10 @@
 import numpy as np
-from .element_hdiv import ElementHdiv
+from .element import Element
 from .element_transforms import entity_means, entity_normal
 from .discrete_field import DiscreteField
 
 
-class ElementMatrix(ElementHdiv):
+class ElementMatrix(Element):
     """Matrix Piola mapping."""
 
     def _entity_dof_matrix(self, kind, vertices, basis):
@@ -33,4 +33,7 @@ class ElementMatrix(ElementHdiv):
                 value=np.einsum('ijkl,jakl,bakl,kl->ibkl', DF, phi, DF,
                                 weight),
             ),)
+        raise NotImplementedError
+
+    def lbasis(self, X, i):
         raise NotImplementedError

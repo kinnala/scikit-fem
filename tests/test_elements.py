@@ -865,48 +865,6 @@ def test_quad_p_facet_dof_orientation(p):
     assert_allclose(sols[0], sols[1], atol=1e-12)
 
 
-def _facet_jumps(m, e, x):
-    """Jumps across the interior facets in the conserved component."""
-    fbasis = [InteriorFacetBasis(m, e, side=i) for i in range(2)]
-    u = [np.asarray(fb.interpolate(x)) for fb in fbasis]
-    n = fbasis[0].normals
-    if isinstance(e, ElementTriHHJ1):
-        return np.einsum('i...,ij...,j...', n, u[0] - u[1], n)
-    if isinstance(e, (ElementTriN1, ElementTriN2, ElementTriN3)):
-        return np.einsum('i...,i...', u[0] - u[1], np.array([-n[1], n[0]]))
-    return np.einsum('i...,i...', u[0] - u[1], n)
-
-
-@pytest.mark.parametrize(
-    "m",
-    [
-        MeshTri().refined(2),
-        _unsorted_tri(),
-    ]
-)
-@pytest.mark.parametrize(
-    "e",
-    [
-        ElementTriRT1(),
-        ElementTriRT2(),
-        ElementTriBDM1(),
-        ElementTriN1(),
-        ElementTriN2(),
-        ElementTriN3(),
-        ElementTriHHJ1(),
-        ElementTriRT(3),
-        ElementTriRT(5),
-        ElementTriBDM(2),
-        ElementTriBDM(4),
-    ]
-)
-def test_tri_piola_facet_dof_orientation(m, e):
-    """The normal, tangential or normal-normal component is continuous also
-    if the element vertices are not sorted."""
-    x = np.random.default_rng(0).random(Basis(m, e).N)
-    assert_allclose(_facet_jumps(m, e, x), 0., atol=1e-10)
-
-
 def test_tri_n3_facet_basis():
     """ElementTriN3 can be used with FacetBasis."""
     m = MeshTri().refined(1)
@@ -1371,19 +1329,28 @@ def _conformity_jump(m, e):
     return np.abs(jump).max() / np.abs(np.asarray(u[0])).max()
 
 
+_TRI_CONFORMING = [
+    ElementTriRT1(),
+    ElementTriRT2(),
+    ElementTriBDM1(),
+    ElementTriN1(),
+    ElementTriN2(),
+    ElementTriN3(),
+    ElementTriHHJ0(),
+    ElementTriHHJ1(),
+    ElementTriRT(3),
+    ElementTriRT(5),
+    ElementTriBDM(2),
+    ElementTriBDM(4),
+]
+
+
 @pytest.mark.parametrize(
     "m,e",
-    [
-        (_inverted_tri(), ElementTriRT1()),
-        (_inverted_tri(), ElementTriRT(3)),
-        (_inverted_tri(), ElementTriRT2()),
-        (_inverted_tri(), ElementTriBDM1()),
-        (_inverted_tri(), ElementTriBDM(2)),
-        (_inverted_tri(), ElementTriN1()),
-        (_inverted_tri(), ElementTriN2()),
-        (_inverted_tri(), ElementTriN3()),
-        (_inverted_tri(), ElementTriHHJ0()),
-        (_inverted_tri(), ElementTriHHJ1()),
+    [(m, e)
+     for m in (MeshTri().refined(2), _unsorted_tri(), _inverted_tri())
+     for e in _TRI_CONFORMING]
+    + [
         (_rotated_quad(), ElementQuadRT1()),
         (_rotated_quad(), ElementQuadN1()),
         (_inverted_quad(), ElementQuadRT1()),
@@ -1398,9 +1365,9 @@ def _conformity_jump(m, e):
     ]
 )
 def test_conformity_with_permuted_vertices(m, e):
-    """The normal, tangential or normal-normal component is continuous also
-    if the vertices of the elements are permuted and some of the elements
-    are inverted."""
+    """The normal, tangential or normal-normal component is continuous, also
+    if the element vertices are not sorted or are permuted so that some of
+    the elements are inverted."""
     assert _conformity_jump(m, e) < 1e-10
 
 

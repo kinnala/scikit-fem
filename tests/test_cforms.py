@@ -531,19 +531,20 @@ def test_fallback_general_transformation(make, form):
     assert abs(BilinearForm(form).assemble(basis) - B).max() < 1e-12
 
 
-def _permuted(m, seed=0):
-    """Permute the vertices of each element of a tetrahedral mesh."""
+def _inverted(m, seed=0):
+    """Permute the vertices of each element of a simplex mesh, so that some
+    of the elements are inverted."""
     t = m.t.copy()
     rng = np.random.default_rng(seed)
     for k in range(t.shape[1]):
-        t[:, k] = t[rng.permutation(4), k]
-    return MeshTet(m.p, t, sort_t=False)
+        t[:, k] = t[rng.permutation(t.shape[0]), k]
+    return type(m)(m.p, t, sort_t=False)
 
 
 @pytest.mark.parametrize("make,form", [
-    (lambda: Basis(_permuted(MeshTet().refined(1)), ElementTetLagrange(3)),
+    (lambda: Basis(_inverted(MeshTet().refined(1)), ElementTetLagrange(3)),
      laplace),
-    (lambda: Basis(_permuted(MeshTet().refined(1)), ElementTetLagrange(4)),
+    (lambda: Basis(_inverted(MeshTet().refined(1)), ElementTetLagrange(4)),
      laplace),
     (lambda: Basis(MeshHex().refined(1), ElementHexN2()), _hcurl3),
 ])
@@ -556,16 +557,6 @@ def test_signed_permutation_transformation(make, form):
         B = CBilinearForm(form).assemble(basis)
     A = BilinearForm(form).assemble(basis)
     assert abs(A - B).max() < 1e-12 * abs(A).max()
-
-
-def _inverted(m, seed=0):
-    """Permute the vertices of each element of a simplex mesh, so that some
-    of the elements are inverted."""
-    t = m.t.copy()
-    rng = np.random.default_rng(seed)
-    for k in range(t.shape[1]):
-        t[:, k] = t[rng.permutation(t.shape[0]), k]
-    return type(m)(m.p, t, sort_t=False)
 
 
 def _inverted_quad():

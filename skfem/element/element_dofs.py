@@ -10,10 +10,9 @@ class ElementDOFs:
     the functions spanning the polynomial space.  A class using this mixin
     defines:
 
-    - ``_eval_space(X)`` which evaluates the spanning functions, returning a
-      tuple of the values, the derivatives (e.g. the gradient, the
-      divergence or the curl) and, optionally, other components, each with
-      the spanning functions along the first axis.
+    - ``_eval_space(X)`` which evaluates the spanning functions, returning
+      their values and derivatives (e.g. the gradient, the divergence or the
+      curl), each with the spanning functions along the first axis.
     - ``_entity_dofs(kind, vertices, basis, evaluate)`` which evaluates the
       DOFs of an edge or a facet, given the order of its vertices, for the
       functions ``basis`` evaluated by ``evaluate(X, k)``, see the helpers in
@@ -70,19 +69,15 @@ class ElementDOFs:
 
     def _space_function(self, X, k):
         """Evaluate the k'th spanning function."""
-        return tuple(None if c is None else c[k]
-                     for c in self._cached_space(X))
-
-    def _space_at(self, X, i, components):
-        """Evaluate the given components of the i'th basis function."""
-        if i < 0 or i >= len(self._coeffs):
-            self._index_error()
-        space = self._cached_space(X)
-        return tuple(np.einsum('k,k...->...', self._coeffs[i], space[c])
-                     for c in components)
+        phi, dphi = self._cached_space(X)
+        return phi[k], dphi[k]
 
     def lbasis(self, X, i):
-        return self._space_at(X, i, (0, 1))
+        if i < 0 or i >= len(self._coeffs):
+            self._index_error()
+        phi, dphi = self._cached_space(X)
+        return (np.einsum('k,k...->...', self._coeffs[i], phi),
+                np.einsum('k,k...->...', self._coeffs[i], dphi))
 
     def _entity_dof_matrix(self, kind, vertices, basis):
         return self._entity_dofs(kind, vertices, basis, self.lbasis)
