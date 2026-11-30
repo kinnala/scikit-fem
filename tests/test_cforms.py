@@ -14,7 +14,7 @@ from skfem import (BilinearForm, LinearForm, Basis, FacetBasis, MeshTri,
                    ElementTetN1, ElementTriP3, ElementTriP4,
                    ElementTriP1DG, ElementQuad1, ElementHexN1,
                    ElementTetN2, ElementHexN2, ElementTetLagrange,
-                   ElementQuadRT1)
+                   ElementQuadRT1, ElementTriRT, ElementTriBDM)
 from skfem.helpers import (dot, grad, inner, ddot, sym_grad, div, curl,
                            mul)
 from skfem.models.elasticity import linear_stress
@@ -579,6 +579,10 @@ def _inverted_quad():
     (_inverted(MeshTri().refined(2)), ElementTriRT1(),
      lambda u, v, w: dot(u, v) + div(u) * div(v) * (1. + w.x[0])),
     (_inverted(MeshTri().refined(2)), ElementTriBDM1(),
+     lambda u, v, w: dot(u, v) + div(u) * div(v)),
+    (_inverted(MeshTri().refined(2)), ElementTriRT(3),
+     lambda u, v, w: dot(u, v) + div(u) * div(v) * (1. + w.x[1])),
+    (_inverted(MeshTri().refined(2)), ElementTriBDM(2),
      lambda u, v, w: dot(u, v) + div(u) * div(v)),
     (_inverted(MeshTri().refined(2)), ElementTriN3(),
      lambda u, v, w: dot(u, v) + curl(u) * curl(v)),

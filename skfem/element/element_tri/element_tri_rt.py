@@ -2,7 +2,6 @@ import numpy as np
 
 from ..element_hdiv import ElementHdiv
 from ..element_dofs import ElementDOFs
-from ..discrete_field import DiscreteField
 from ...refdom import RefTri
 from ...quadrature import get_quadrature
 from ..orthogonal import dubiner_tri
@@ -10,17 +9,14 @@ from ..element_transforms import (edge_moments, entity_normal,
                                   interior_moments)
 
 
-def _vector_dubiner(v, vx, vy, with_grad):
+def _vector_dubiner(v, vx, vy):
     """Return the vector valued polynomials with one nonzero component."""
     zero = 0. * v[0]
-    phi, div, grad = [], [], []
+    phi, div = [], []
     for k in range(len(v)):
         phi += [np.array([v[k], zero]), np.array([zero, v[k]])]
         div += [vx[k], vy[k]]
-        if with_grad:
-            grad += [np.array([[vx[k], vy[k]], [zero, zero]]),
-                     np.array([[zero, zero], [vx[k], vy[k]]])]
-    return phi, div, grad
+    return phi, div
 
 
 class _ElementTriHdiv(ElementDOFs, ElementHdiv):
@@ -34,10 +30,7 @@ class _ElementTriHdiv(ElementDOFs, ElementHdiv):
 
     refdom = RefTri
 
-    def _init(self, p, facet_dofs, interior_dofs, deg, derivatives):
-        if derivatives not in (0, 1):
-            raise ValueError("derivatives must be 0 or 1.")
-        self.derivatives = derivatives
+    def _init(self, p, facet_dofs, interior_dofs, deg):
         self.p = p
         self.maxdeg = p
         self.facet_dofs = facet_dofs
@@ -65,8 +58,7 @@ class _ElementTriHdiv(ElementDOFs, ElementHdiv):
         return scale * v, scale * vx, scale * vy, deg
 
     def _eval_space(self, X):
-        """Evaluate a basis of the polynomial space, its divergence and, if
-        ``derivatives=1``, its gradient."""
+        """Evaluate a basis of the polynomial space and its divergence."""
         raise NotImplementedError
 
     def _interior_tests(self, X):
@@ -84,36 +76,6 @@ class _ElementTriHdiv(ElementDOFs, ElementHdiv):
         return interior_moments(self, self._interior_tests, 2 * self.p,
                                 basis, evaluate)
 
-    def gbasis(self, mapping, X, i, tind=None):
-        """Contravariant Piola transformation.
-
-        The gradient is included if ``derivatives=1`` and the mapping is
-        affine.
-
-        """
-        field = super().gbasis(mapping, X, i, tind)[0]
-        if self.derivatives == 0:
-            return (field,)
-        from ...mapping import MappingAffine
-        if not isinstance(mapping, MappingAffine):
-            return (field,)
-        # the facet DOFs only change sign
-        _, _, sign = self._oriented_lbasis(mapping, X, i, tind)
-        G, = self._space_at(X, i, (2,))
-        DF = mapping.DF(X, tind)
-        invDF = mapping.invDF(X, tind)
-        detDF = mapping.detDF(X, tind)
-        weight = 1. / detDF
-        if sign is not None:
-            weight = weight * sign[:, None]
-        if G.ndim == 3:
-            grad = np.einsum('iakl,abl,bjkl,kl->ijkl', DF, G, invDF, weight)
-        else:
-            grad = np.einsum('iakl,abkl,bjkl,kl->ijkl', DF, G, invDF,
-                             weight)
-        return (DiscreteField(value=np.asarray(field), div=field.div,
-                              grad=grad),)
-
 
 class ElementTriRT(_ElementTriHdiv):
     """The Raviart-Thomas element of degree :math:`p`.
@@ -127,34 +89,24 @@ class ElementTriRT(_ElementTriHdiv):
     ----------
     p
         The polynomial degree.
-    derivatives
-        Use ``1`` to include the gradient in the global basis, e.g., for
-        discontinuous Galerkin methods.  Supported only for affine
-        mappings.  By default ``0``, i.e. only the values and the
-        divergence.
 
     """
 
     _transform_params = ('p',)
 
-    def __init__(self, p, derivatives=0):
+    def __init__(self, p):
         if p < 1:
             raise ValueError("p < 1 not supported.")
-        self._init(p, p, p * (p - 1), p - 1, derivatives)
+        self._init(p, p, p * (p - 1), p - 1)
 
     def _eval_space(self, X):
         v, vx, vy, deg = self._eval_dubiner(X)
-        with_grad = self.derivatives > 0
-        phi, div, grad = _vector_dubiner(v, vx, vy, with_grad)
+        phi, div = _vector_dubiner(v, vx, vy)
         x, y = X
         for k in np.nonzero(deg == self.p - 1)[0]:
             phi.append(np.array([x * v[k], y * v[k]]))
             div.append(2. * v[k] + x * vx[k] + y * vy[k])
-            if with_grad:
-                grad.append(np.array([[v[k] + x * vx[k], x * vy[k]],
-                                      [y * vx[k], v[k] + y * vy[k]]]))
-        return (np.array(phi), np.array(div),
-                np.array(grad) if with_grad else None)
+        return np.array(phi), np.array(div)
 
     def _interior_tests(self, X):
         q = dubiner_tri(self.p - 2, X)[0]
@@ -176,27 +128,20 @@ class ElementTriBDM(_ElementTriHdiv):
     ----------
     p
         The polynomial degree.
-    derivatives
-        Use ``1`` to include the gradient in the global basis, e.g., for
-        discontinuous Galerkin methods.  Supported only for affine
-        mappings.  By default ``0``, i.e. only the values and the
-        divergence.
 
     """
 
     _transform_params = ('p',)
 
-    def __init__(self, p, derivatives=0):
+    def __init__(self, p):
         if p < 1:
             raise ValueError("p < 1 not supported.")
-        self._init(p, p + 1, (p - 1) * (p + 1), p, derivatives)
+        self._init(p, p + 1, (p - 1) * (p + 1), p)
 
     def _eval_space(self, X):
         v, vx, vy, _ = self._eval_dubiner(X)
-        with_grad = self.derivatives > 0
-        phi, div, grad = _vector_dubiner(v, vx, vy, with_grad)
-        return (np.array(phi), np.array(div),
-                np.array(grad) if with_grad else None)
+        phi, div = _vector_dubiner(v, vx, vy)
+        return np.array(phi), np.array(div)
 
     def _interior_tests(self, X):
         # Nedelec of the first kind is rotated Raviart-Thomas

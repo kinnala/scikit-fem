@@ -544,25 +544,6 @@ system (hence a different definition of the Laplacian).
 See the source code of :exlink:`50` for more information.
 You can also run :wblink:`50` interactively in your browser.
 
-Example 60: Divergence-free Stokes flow
----------------------------------------
-
-This example solves the lid-driven cavity problem for the Stokes equations
-using an H(div)-conforming discontinuous Galerkin method: the velocity is
-discretized using :class:`~skfem.element.ElementTriBDM` and the pressure using
-discontinuous polynomials.  The discrete velocity is divergence-free pointwise
-and, unlike with the Taylor-Hood element, a gradient load changes only the
-pressure.
-
-.. skfem-web::
-   :height: 400
-   :caption: The magnitude of the velocity in Example 60.
-
-   from docs.examples.ex60 import visualize
-   visualize()
-
-See the source code of :exlink:`60` for more information.
-
 
 Heat transfer
 =============

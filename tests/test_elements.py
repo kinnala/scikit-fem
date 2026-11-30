@@ -1009,29 +1009,6 @@ def test_tri_rt_same_space(e, elem):
         assert_allclose(f, g, atol=1e-12)
 
 
-@pytest.mark.parametrize("e", [ElementTriRT(3, derivatives=1),
-                               ElementTriBDM(2, derivatives=1)])
-def test_tri_rt_gradient(e):
-    """The gradient of a projected polynomial field is exact on distorted
-    meshes with unsorted element vertices."""
-    m = _unsorted_tri()
-    m = MeshTri(m.p + .05 * np.sin(5. * m.p[::-1]), m.t, sort_t=False)
-
-    def fun(x):
-        return np.array([x[0] ** 2 - x[1], x[0] * x[1] + 2. * x[1] ** 2])
-
-    def gradfun(x):
-        return np.array([[2. * x[0], -1. + 0. * x[0]],
-                         [x[1], x[0] + 4. * x[1]]])
-
-    y = Basis(m, e).project(fun)
-    for basis in [Basis(m, e), FacetBasis(m, e)]:
-        u = basis.interpolate(y)
-        X = np.asarray(basis.global_coordinates())
-        assert_allclose(np.asarray(u), fun(X), atol=1e-12)
-        assert_allclose(np.asarray(u.grad), gradfun(X), atol=1e-11)
-
-
 @pytest.mark.parametrize(
     "m,e",
     [
@@ -1075,15 +1052,6 @@ def test_element_global_min_derivatives():
 
     with pytest.raises(ValueError):
         Basis(MeshTri(), ElementTriArgyrisBroken(derivatives=0))
-
-
-def test_tri_rt_derivatives():
-    """The gradient of ElementTriRT and ElementTriBDM is optional."""
-    m = MeshTri().refined(1)
-    for e in [ElementTriRT(2), ElementTriBDM(2)]:
-        assert Basis(m, e).basis[0][0].grad is None
-    with pytest.raises(ValueError):
-        ElementTriBDM(2, derivatives=2)
 
 
 def _permuted_tet(m, seed=0):
