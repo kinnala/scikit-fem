@@ -13,7 +13,7 @@ from skfem import (BilinearForm, LinearForm, Basis, FacetBasis, MeshTri,
                    ElementTetRT1, ElementHexRT1, ElementTriN3, ElementQuadN1,
                    ElementTetN1, ElementTriP3, ElementTriP4,
                    ElementTriP1DG, ElementQuad1, ElementHexN1,
-                   ElementTetN2, ElementHexN2)
+                   ElementTetN2, ElementHexN2, ElementTetP)
 from skfem.helpers import (dot, grad, inner, ddot, sym_grad, div, curl,
                            mul)
 from skfem.models.elasticity import linear_stress
@@ -518,6 +518,7 @@ def test_trace_cache():
 @pytest.mark.parametrize("make,form", [
     (lambda: Basis(MeshTet().refined(1), ElementTetN2()), _hcurl3),
     (lambda: Basis(MeshHex().refined(1), ElementHexN2()), _hcurl3),
+    (lambda: Basis(MeshTet().refined(1), ElementTetP(3)), laplace),
     (lambda: Basis(MeshTet().refined(1), ElementTetN2() * ElementTetP2()),
      lambda E, p, F, q, w: (dot(curl(E), curl(F)) + dot(E, grad(q))
                             + dot(F, grad(p)))),

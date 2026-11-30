@@ -33,6 +33,7 @@ from skfem.element import (
     ElementTriRT,
     ElementTriBDM,
     ElementTetN2,
+    ElementTetP,
     ElementHexN1,
     ElementHexN2,
     ElementTetN1,
@@ -69,7 +70,7 @@ from skfem.element import (
     ElementTetMorley,
     ElementTetMWX3,
 )
-from skfem.mesh import MeshHex, MeshLine, MeshQuad, MeshTet, MeshTri
+from skfem.mesh import MeshHex, MeshLine, MeshQuad, MeshTet, MeshTri, MeshTri2
 from skfem.assembly import (Basis, FacetBasis, Functional, BilinearForm,
                             LinearForm, InteriorFacetBasis)
 from skfem.helpers import dot, grad, div
@@ -1165,3 +1166,164 @@ def test_hcurl_3d_curl(e):
                        d[0, 2] - d[2, 0],
                        d[1, 0] - d[0, 1]])
         assert_allclose(fd, curl, atol=1e-6 * max(1., np.abs(curl).max()))
+
+
+@pytest.mark.parametrize(
+    "e,p",
+    [
+        (ElementTriP3(), 3),
+        (ElementTriP4(), 4),
+        (ElementVector(ElementTriP3()), 3),
+        (ElementTriP3() * ElementTriP4(), 3),
+    ]
+)
+def test_doflocs_reversed_facets(e, p):
+    """Nodal interpolation using Basis.doflocs is exact also if the DOFs of
+    reversed facets are reordered."""
+    basis = Basis(_unsorted_tri(), e)
+
+    def fun(x):
+        return x[0] ** p - x[0] * x[1] ** (p - 1) + x[1]
+
+    y = fun(basis.doflocs)
+    X = np.asarray(basis.global_coordinates())
+    for u in (basis.interpolate(y) if hasattr(e, 'elems')
+              else [basis.interpolate(y)]):
+        assert_allclose(np.asarray(u), fun(X) * np.ones_like(np.asarray(u)),
+                        atol=1e-12)
+
+
+@pytest.mark.parametrize(
+    "e",
+    [
+        ElementTriP3(),
+        ElementTriP4(),
+        ElementTriRT2(),
+        ElementTriBDM1(),
+        ElementTriN2(),
+        ElementTriN3(),
+        ElementTriHHJ1(),
+    ]
+)
+def test_doflocs_agree_between_elements(e):
+    """The elements sharing a DOF map it to the same location."""
+    m = _unsorted_tri()
+    basis = Basis(m, e)
+    src = e._dof_sources(m)
+    if src is None:
+        local = m.mapping().F(e.doflocs.T)
+    else:
+        local = m.mapping().F(e.doflocs[src].transpose(2, 1, 0))
+    for i in range(basis.element_dofs.shape[0]):
+        assert_allclose(local[:, :, i],
+                        basis.doflocs[:, basis.element_dofs[i]],
+                        atol=1e-12)
+
+
+@pytest.mark.parametrize("e", [ElementTriP3(), ElementTriP4()])
+def test_doflocs_curved_mesh(e):
+    """The DOF locations on a quadratic mesh do not depend on the order of
+    the element vertices."""
+    m = MeshTri2.init_circle(2)
+    rot = np.random.default_rng(1).integers(0, 3, m.t.shape[1])
+    t = np.array([np.roll(m.t[:, k], r) for k, r in enumerate(rot)]).T
+    basis = Basis(m, e)
+    rotated = Basis(MeshTri2(m.doflocs, t), e)
+    shared = np.concatenate((basis.nodal_dofs.flatten(),
+                             basis.facet_dofs.flatten()))
+    assert_allclose(rotated.doflocs[:, shared], basis.doflocs[:, shared],
+                    atol=1e-12)
+
+
+@pytest.mark.parametrize("p", [1, 2, 3, 4])
+def test_tet_p_nodality_and_derivatives(p):
+    e = ElementTetP(p)
+    N = len(e.doflocs)
+    assert N == (p + 1) * (p + 2) * (p + 3) // 6
+    assert_allclose(np.array([e.lbasis(e.doflocs.T, i)[0]
+                              for i in range(N)]), np.eye(N), atol=1e-12)
+    X = np.array([[.1, .2, .3], [.2, .3, .1], [.3, .1, .25]])
+    eps = 1e-6
+    for i in range(N):
+        _, grad = e.lbasis(X, i)
+        fd = np.array([(e.lbasis(X + eps * np.eye(3)[:, [c]], i)[0]
+                        - e.lbasis(X - eps * np.eye(3)[:, [c]], i)[0])
+                       / (2. * eps) for c in range(3)])
+        assert_allclose(fd, grad, atol=1e-6 * max(1., np.abs(grad).max()))
+
+
+def test_tet_p_conditioning():
+    """The Vandermonde matrix of the Dubiner polynomials is
+    well-conditioned also for higher degrees."""
+    e = ElementTetP(8)
+    V = e._eval_space(e.doflocs.T)[0].T
+    assert np.linalg.cond(V) < 1e3
+    for elem in [ElementTetN2(), ElementHexN2()]:
+        assert np.linalg.cond(np.linalg.inv(elem._coeffs.T)) < 1e2
+
+
+@pytest.mark.parametrize(
+    "m",
+    [
+        MeshTet().refined(1),
+        _permuted_tet(MeshTet().refined(1)),
+    ]
+)
+@pytest.mark.parametrize("p", [2, 3, 4, 5])
+def test_tet_p_continuity(m, p):
+    e = ElementTetP(p)
+    fbasis = [InteriorFacetBasis(m, e, side=i) for i in range(2)]
+    x = np.random.default_rng(1).random(fbasis[0].N)
+    assert_allclose(np.asarray(fbasis[0].interpolate(x)),
+                    np.asarray(fbasis[1].interpolate(x)), atol=1e-11)
+
+
+@pytest.mark.parametrize(
+    "p,u,f",
+    [
+        (3,
+         lambda x: x[0] ** 3 - 2 * x[0] * x[1] * x[2] + x[2] ** 2 * x[1],
+         lambda x: -(6 * x[0] + 2 * x[1])),
+        (4,
+         lambda x: x[0] ** 4 + x[1] ** 2 * x[2] ** 2 - x[0] * x[1] ** 3,
+         lambda x: -(12 * x[0] ** 2 + 2 * x[2] ** 2 + 2 * x[1] ** 2
+                     - 6 * x[0] * x[1])),
+        (5,
+         lambda x: x[0] ** 5 - x[1] ** 3 * x[2] ** 2 + x[0] * x[1] * x[2],
+         lambda x: -(20 * x[0] ** 3 - 6 * x[1] * x[2] ** 2
+                     - 2 * x[1] ** 3)),
+    ]
+)
+def test_tet_p_exact(p, u, f):
+    """A solution in the finite element space is reproduced exactly with the
+    Dirichlet values given at Basis.doflocs, for any order of the element
+    vertices."""
+    for m in [MeshTet().refined(1), _permuted_tet(MeshTet().refined(1))]:
+        basis = Basis(m, ElementTetP(p))
+
+        @LinearForm
+        def load(v, w):
+            return f(w.x) * v
+
+        D = basis.get_dofs()
+        x = basis.zeros()
+        x[D] = u(basis.doflocs[:, D])
+        y = solve(*condense(laplace.assemble(basis), load.assemble(basis),
+                            x=x, D=D))
+        assert_allclose(np.asarray(basis.interpolate(y)),
+                        u(np.asarray(basis.global_coordinates())),
+                        atol=1e-12)
+
+
+@pytest.mark.parametrize("p", [3, 4])
+def test_tet_p_doflocs_agree_between_elements(p):
+    m = _permuted_tet(MeshTet().refined(1))
+    e = ElementTetP(p)
+    basis = Basis(m, e)
+    src = e._dof_sources(m)
+    assert src is not None
+    local = m.mapping().F(e.doflocs[src].transpose(2, 1, 0))
+    for i in range(basis.element_dofs.shape[0]):
+        assert_allclose(local[:, :, i],
+                        basis.doflocs[:, basis.element_dofs[i]],
+                        atol=1e-12)

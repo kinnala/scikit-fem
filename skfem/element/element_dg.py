@@ -26,6 +26,9 @@ class ElementDG(Element):
         self.doflocs = elem.doflocs
         self.refdom = elem.refdom
 
+    def _dof_sources(self, mesh):
+        return self.elem._dof_sources(mesh)
+
     def gbasis(self, *args, **kwargs):
         """Call :meth:`Element.gbasis` from the original element."""
         return self.elem.gbasis(*args, **kwargs)

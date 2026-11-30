@@ -75,11 +75,42 @@ def get_quadrature(refdom_or_elem: Union[Type[Refdom], Type[Element], Element],
                                   "is not supported!".format(refdom))
 
 
+def _get_quadrature_collapsed(dim: int,
+                              norder: int) -> Tuple[np.ndarray, np.ndarray]:
+    """Return a quadrature rule for the reference triangle or tetrahedron
+    exact for polynomials of degree norder.
+
+    The Gauss-Legendre rule on the unit square or cube is transformed to the
+    simplex using the collapsed coordinates.
+
+    """
+    g, w = leggauss(norder // 2 + 2)
+    g, w = (g + 1.) / 2., w / 2.
+    U = np.array([a.flatten() for a in np.meshgrid(*(dim * [g]),
+                                                   indexing='ij')])
+    W = np.prod(np.array([a.flatten() for a in np.meshgrid(*(dim * [w]),
+                                                           indexing='ij')]),
+                axis=0)
+    if dim == 2:
+        u, v = U
+        return np.array([u * (1. - v), v]), W * (1. - v)
+    u, v, s = U
+    return (np.array([u * (1. - v) * (1. - s), v * (1. - s), s]),
+            W * (1. - v) * (1. - s) ** 2)
+
+
 def get_quadrature_tet(norder: int) -> Tuple[np.ndarray, np.ndarray]:
     """Return a nth order accurate quadrature rule for the reference
-    tetrahedron (0,0,0) (0,0,1) (0,1,0) (1,0,0)."""
+    tetrahedron (0,0,0) (0,0,1) (0,1,0) (1,0,0).
+
+    The tabulated rules are used up to the order 8 and the collapsed
+    Gauss-Legendre rules for the higher orders.
+
+    """
     if norder < 1:
         norder = 1
+    if norder > 8:
+        return _get_quadrature_collapsed(3, norder)
     try:
         return {
             1: (
@@ -771,9 +802,16 @@ def get_quadrature_tet(norder: int) -> Tuple[np.ndarray, np.ndarray]:
 
 def get_quadrature_tri(norder: int) -> Tuple[np.ndarray, np.ndarray]:
     """Return a nth order accurate quadrature rule for the reference triangle
-    (0,0) (0,1) (1,0)."""
+    (0,0) (0,1) (1,0).
+
+    The tabulated rules are used up to the order 19 and the collapsed
+    Gauss-Legendre rules for the higher orders.
+
+    """
     if norder <= 1:
         norder = 2
+    if norder > 19:
+        return _get_quadrature_collapsed(2, norder)
     try:
         return {
             2: (

@@ -1,37 +1,11 @@
 import numpy as np
 from numpy.polynomial.legendre import leggauss, legval
-from scipy.special import eval_jacobi
 
 from ..element_hdiv import ElementHdiv
 from ..discrete_field import DiscreteField
 from ...refdom import RefTri
 from ...quadrature import get_quadrature
-from .element_tri_p import _scaled_legendre
-
-
-def _dubiner(X, n):
-    """Evaluate the Dubiner polynomials of degree at most n.
-
-    Returns the values, the partial derivatives and the degrees.  The
-    polynomials are orthogonal over the reference triangle.
-
-    """
-    x, y = X
-    s, t = 2. * x + y - 1., 1. - y
-    A, As, At = _scaled_legendre(n, s, t)
-    vals, dxs, dys, degs = [], [], [], []
-    for d in range(n + 1):
-        for i in range(d, -1, -1):
-            j = d - i
-            B = eval_jacobi(j, 2 * i + 1, 0, 2. * y - 1.)
-            dB = (0. * y if j == 0 else
-                  (j + 2 * i + 2) * eval_jacobi(j - 1, 2 * i + 2, 1,
-                                                2. * y - 1.))
-            vals.append(A[i] * B)
-            dxs.append(2. * As[i] * B)
-            dys.append((As[i] - At[i]) * B + A[i] * dB)
-            degs.append(d)
-    return np.array(vals), np.array(dxs), np.array(dys), np.array(degs)
+from ..orthogonal import dubiner_tri
 
 
 def _vector_dubiner(v, vx, vy, with_grad):
@@ -78,13 +52,14 @@ class _ElementTriHdiv(ElementHdiv):
         # normalize the Dubiner polynomials in L2
         self._deg = deg
         Xq, Wq = get_quadrature(self.refdom, 2 * p)
-        self._scale = 1. / np.sqrt(np.sum(_dubiner(Xq, deg)[0] ** 2 * Wq,
+        self._scale = 1. / np.sqrt(np.sum(dubiner_tri(deg, Xq)[0] ** 2 * Wq,
                                           axis=1))
         self._coeffs = np.linalg.inv(self._dof_matrix()).T
         self._X = np.array([])
 
     def _eval_dubiner(self, X):
-        v, vx, vy, deg = _dubiner(X, self._deg)
+        v, dv, deg = dubiner_tri(self._deg, X)
+        vx, vy = dv[:, 0], dv[:, 1]
         scale = self._scale[(slice(None),) + (None,) * (X.ndim - 1)]
         return scale * v, scale * vx, scale * vy, deg
 
@@ -217,7 +192,7 @@ class ElementTriRT(_ElementTriHdiv):
                 np.array(grad) if with_grad else None)
 
     def _interior_tests(self, X):
-        q = _dubiner(X, self.p - 2)[0]
+        q = dubiner_tri(self.p - 2, X)[0]
         zero = 0. * q[0]
         return [t for qm in q for t in (np.array([qm, zero]),
                                         np.array([zero, qm]))]

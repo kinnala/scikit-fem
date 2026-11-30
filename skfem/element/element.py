@@ -82,6 +82,36 @@ class Element:
         """
         return None
 
+    def _dof_sources(self, mesh):
+        """The local DOF of the reference element whose location corresponds
+        to each local DOF in each element, or None if they are the same.
+
+        The basis functions of the DOFs on reversed facets are reordered,
+        see ``reversed_facet_dof``, so their locations are reordered
+        accordingly.
+
+        """
+        offset = self.refdom.nnodes * self.nodal_dofs
+        if self.dim != 2 or self.facet_dofs < 2:
+            return None
+        nbfun = len(self.doflocs)
+        src = None
+        for facet, (a, b) in enumerate(self.refdom.facets):
+            reverse = mesh.t[a] > mesh.t[b]
+            for j in range(self.facet_dofs):
+                rev = self.reversed_facet_dof(j)
+                if rev is None or rev[0] == j or not reverse.any():
+                    continue
+                i = offset + facet * self.facet_dofs
+                if np.array_equal(self.doflocs[i + j],
+                                  self.doflocs[i + rev[0]]):
+                    continue
+                if src is None:
+                    src = np.tile(np.arange(nbfun)[:, None],
+                                  (1, mesh.t.shape[1]))
+                src[i + j, reverse] = i + rev[0]
+        return src
+
     def _oriented_lbasis(self, mapping, X, i, tind=None):
         """Evaluate lbasis and reorder the DOFs of the reversed facets.
 

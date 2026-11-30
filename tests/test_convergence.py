@@ -45,6 +45,7 @@ from skfem.element import (
     ElementTetN2,
     ElementHexN1,
     ElementHexN2,
+    ElementTetP,
 )
 from skfem.assembly import FacetBasis, Basis
 from skfem.mesh import (MeshHex, MeshLine, MeshQuad, MeshTet, MeshTri,
@@ -819,3 +820,31 @@ def test_convergence_hcurl_3d(mesh, elem, nrefs, rates):
 
     for err, rate in zip(np.array(errs).T, rates):
         assert abs(np.polyfit(np.log(hs), np.log(err), 1)[0] - rate) < .2
+
+
+@pytest.mark.parametrize("p", [2, 3])
+def test_convergence_tet_p(p):
+    """Poisson with the tetrahedral elements of degree p."""
+
+    def exact(x):
+        return np.prod(np.sin(np.pi * x), axis=0)
+
+    @LinearForm
+    def load(v, w):
+        return 3. * np.pi ** 2 * exact(w.x) * v
+
+    hs, L2s = [], []
+    for n in [1, 2, 3]:
+        m = MeshTet().refined(n)
+        basis = Basis(m, ElementTetP(p))
+        x = solve(*condense(laplace.assemble(basis),
+                            load.assemble(basis),
+                            D=basis.get_dofs()))
+        X = np.asarray(basis.global_coordinates())
+        L2s.append(np.sqrt(np.sum((np.asarray(basis.interpolate(x))
+                                   - exact(X)) ** 2 * basis.dx)))
+        # the longest edge is not halved in the refinement of tetrahedra
+        hs.append(np.mean(np.linalg.norm(m.p[:, m.edges[0]]
+                                         - m.p[:, m.edges[1]], axis=0)))
+
+    assert abs(np.polyfit(np.log(hs), np.log(L2s), 1)[0] - (p + 1)) < .3
