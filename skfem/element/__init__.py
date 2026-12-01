@@ -8,7 +8,7 @@ elements.
 
 """
 from typing import Type, Dict
-from skfem.generic_utils import Removed
+from skfem.generic_utils import Removed, deprecated_alias
 from .discrete_field import DiscreteField
 from .element import Element
 from .element_h1 import ElementH1
@@ -82,24 +82,20 @@ ElementHexDG = Removed(
 ElementTetDG = Removed(
     "skfem.ElementTetDG", version="13.0.0",
     message="Use ElementDG instead of ElementTetDG.")
-ElementTriMini = Removed(
-    "skfem.ElementTriMini", version="13.0.0",
-    message="Use ElementTriP1B instead of ElementTriMini.")
-ElementTriCCR = Removed(
-    "skfem.ElementTriCCR", version="13.0.0",
-    message="Use ElementTriP2B instead of ElementTriCCR.")
-ElementTriRT0 = Removed(
-    "skfem.ElementTriRT0", version="13.0.0",
-    message="Use ElementTriRT1 instead of ElementTriRT0.")
-ElementTetRT0 = Removed(
-    "skfem.ElementTetRT0", version="13.0.0",
-    message="Use ElementTetRT1 instead of ElementTetRT0.")
-ElementQuadRT0 = Removed(
-    "skfem.ElementQuadRT0", version="13.0.0",
-    message="Use ElementQuadRT1 instead of ElementQuadRT0.")
-ElementTetN0 = Removed(
-    "skfem.ElementTetN0", version="13.0.0",
-    message="Use ElementTetN1 instead of ElementTetN0.")
+
+# aliases
+ElementTriMini = ElementTriP1B
+ElementTriCCR = ElementTriP2B
+
+# deprecated aliases, warn on instantiation
+ElementTetN0 = deprecated_alias(ElementTetN1, "ElementTetN0",
+                                "ElementTetN1", "14.0.0")
+ElementTriRT0 = deprecated_alias(ElementTriRT1, "ElementTriRT0",
+                                 "ElementTriRT1", "14.0.0")
+ElementQuadRT0 = deprecated_alias(ElementQuadRT1, "ElementQuadRT0",
+                                  "ElementQuadRT1", "14.0.0")
+ElementTetRT0 = deprecated_alias(ElementTetRT1, "ElementTetRT0",
+                                 "ElementTetRT1", "14.0.0")
 
 
 __all__ = [
@@ -132,6 +128,12 @@ __all__ = [
     "ElementTriP2G",
     "ElementTriP1B",
     "ElementTriP2B",
+    "ElementTriMini",
+    "ElementTriCCR",
+    "ElementTriRT0",
+    "ElementQuadRT0",
+    "ElementTetRT0",
+    "ElementTetN0",
     "ElementTriN1",
     "ElementTriN2",
     "ElementTriN3",

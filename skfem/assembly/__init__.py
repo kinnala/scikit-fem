@@ -53,8 +53,9 @@ from itertools import product
 from .basis import (Basis, CellBasis, FacetBasis, InteriorFacetBasis,
                     EdgeBasis, SkeletonBasis)
 # removed names, kept importable for their migration messages
-from .basis import (InteriorBasis, ExteriorFacetBasis,  # noqa: F401
-                    BoundaryFacetBasis)
+from .basis import ExteriorFacetBasis  # noqa: F401
+# deprecated aliases, warn on instantiation
+from .basis import InteriorBasis, BoundaryFacetBasis
 from .dofs import Dofs, DofsView
 from .form import Form, TrilinearForm, BilinearForm, LinearForm, Functional
 
@@ -114,6 +115,8 @@ __all__ = [
     "InteriorFacetBasis",
     "EdgeBasis",
     "SkeletonBasis",
+    "InteriorBasis",
+    "BoundaryFacetBasis",
     "Dofs",
     "DofsView",
     "TrilinearForm",

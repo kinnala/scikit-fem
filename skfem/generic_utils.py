@@ -1,3 +1,5 @@
+import warnings
+
 import numpy as np
 
 from numpy import ndarray
@@ -59,3 +61,42 @@ class Removed:
 
     def __repr__(self):
         return f"<removed in {self._version}: {self._qualname}>"
+
+
+def deprecated_alias(target, name, replacement, version):
+    """Create a deprecated alias of a class.
+
+    The alias can be imported, and also star-imported, without warnings.
+    Instantiating it emits a ``DeprecationWarning`` and returns an instance
+    of ``target`` itself, so the resulting objects are indistinguishable
+    from those created through ``target``.  Subclassing the alias works,
+    and instantiating such subclasses also emits the warning.
+
+    Parameters
+    ----------
+    target
+        The class to alias.
+    name
+        The deprecated name, e.g., ``"InteriorBasis"``.
+    replacement
+        The name of the preferred public alternative, e.g., ``"Basis"``.
+    version
+        The planned removal version.
+
+    """
+    message = (f"skfem.{name} is deprecated and will be removed in "
+               f"scikit-fem {version}. Use skfem.{replacement} instead; "
+               f"it is a drop-in replacement.")
+
+    def __new__(cls, *args, **kwargs):
+        warnings.warn(message, DeprecationWarning, stacklevel=2)
+        if cls is alias:
+            return target(*args, **kwargs)
+        return super(alias, cls).__new__(cls)
+
+    alias = type(name, (target,), {
+        "__new__": __new__,
+        "__module__": target.__module__,
+        "__doc__": f"Deprecated alias of :class:`{replacement}`.",
+    })
+    return alias

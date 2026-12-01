@@ -2,6 +2,7 @@
 SciPy linear solvers."""
 
 import logging
+import warnings
 from typing import Optional, Union, Tuple, Callable, Dict
 
 import numpy as np
@@ -12,7 +13,9 @@ from numpy import ndarray
 from scipy.sparse import spmatrix
 
 
-from skfem.assembly import DofsView
+from skfem.assembly import asm, BilinearForm, LinearForm, DofsView
+from skfem.assembly.basis import AbstractBasis
+from skfem.element import ElementVector
 from skfem.generic_utils import Removed
 
 
@@ -897,5 +900,63 @@ project = Removed(
              "Basis.project is bound — write basis.project(f), "
              "not Basis.project(f, basis)."))
 
-projection = Removed("skfem.utils.projection", version="13.0.0",
-                     era="pre-4.0", message=project._message)
+
+def projection(fun,
+               basis_to: Optional[AbstractBasis] = None,
+               basis_from: Optional[AbstractBasis] = None,
+               diff: Optional[int] = None,
+               I: Optional[ndarray] = None,
+               expand: bool = False) -> ndarray:
+    """Perform an L2 projection (deprecated).
+
+    .. deprecated::
+        Will be removed in scikit-fem 14.0.0.  Use
+        :meth:`~skfem.assembly.CellBasis.project` instead.
+
+    """
+    warnings.warn("skfem.projection is deprecated and will be removed in "
+                  "scikit-fem 14.0.0. Use Basis.project instead, e.g., "
+                  "basis.project(lambda x: x[0] ** 2).",
+                  DeprecationWarning,
+                  stacklevel=2)
+
+    @BilinearForm
+    def mass(u, v, w):
+        from skfem.helpers import dot, ddot
+        p = 0
+        if len(u.shape) == 2:
+            p = u * v
+        elif len(u.shape) == 3:
+            p = dot(u, v)
+        elif len(u.shape) == 4:
+            p = ddot(u, v)
+        return p
+
+    if isinstance(fun, LinearForm):
+        funv = fun
+    else:
+        @LinearForm
+        def funv(v, w):
+            p = fun(w.x) * v
+            return sum(p) if isinstance(basis_to.elem, ElementVector) else p
+
+    @BilinearForm
+    def deriv(u, v, w):
+        from skfem.helpers import grad
+        du = grad(u)
+        return du[diff] * v
+
+    M = asm(mass, basis_to)
+
+    if not isinstance(fun, ndarray):
+        f = asm(funv, basis_to)
+    else:
+        if diff is not None:
+            f = asm(deriv, basis_from, basis_to) @ fun
+        else:
+            f = asm(mass, basis_from, basis_to) @ fun
+
+    if I is not None:
+        return solve_linear(*condense(M, f, I=I, expand=expand))
+
+    return solve_linear(M, f)
