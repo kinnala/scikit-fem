@@ -182,7 +182,7 @@ Module: skfem.element
     ElementTetP0
     ElementTetP1
     ElementTetP2
-    ElementTetLagrange
+    ElementTetP
     ElementTetRT1
     ElementTetN1
     ElementTetN2

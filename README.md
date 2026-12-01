@@ -220,7 +220,7 @@ with respect to documented and/or tested features.
 - Added: `Mesh.save_npy/load_npy` with better performance for larger meshes (in comparison to `Mesh.save/load`)
 - Added: `Basis.interpolate_multiple` for a simultaneous interpolation of multiple solution vectors
 - Added: `MappingManifold` for assembling forms over embedded paths or surfaces (see new example ex57.py)
-- Added: New elements: `ElementQuadDPC` and `ElementHexDPC` (discontinuous degree `p` elements with orthonormal Legendre basis), `ElementTetMorley` and `ElementTetMWX3` (tetrahedral Morley-Wang-Xu elements), `ElementLineBubble`, `ElementTriBubble` and `ElementTetBubble` (standalone interior bubble elements), `ElementTriP` (high order triangle elements), `ElementTriRT` (high order Raviart-Thomas elements), `ElementTriBDM` (high order Brezzi-Douglas-Marini elements), `ElementHexN1` (lowest order Nédélec element for hexahedra), `ElementTetN2` and `ElementHexN2` (second order Nédélec elements for tetrahedra and hexahedra)
+- Added: New elements: `ElementQuadDPC` and `ElementHexDPC` (discontinuous degree `p` elements with orthonormal Legendre basis), `ElementTetMorley` and `ElementTetMWX3` (tetrahedral Morley-Wang-Xu elements), `ElementLineBubble`, `ElementTriBubble` and `ElementTetBubble` (standalone interior bubble elements), `ElementTriP` (high order triangle elements), `ElementTriRT` (high order Raviart-Thomas elements), `ElementTriBDM` (high order Brezzi-Douglas-Marini elements), `ElementHexN1` (lowest order Nédélec element for hexahedra), `ElementTetN2` and `ElementHexN2` (second order Nédélec elements for tetrahedra and hexahedra), `ElementTetP` (high order tetrahedral elements)
 - Added: `skfem.visuals.web`, an interactive WebGL viewer (with Canvas fallback); try `basis.plot(u, 'web').show()`
 - Added: `Mesh.with_paths` and `Mesh.paths` for tagging sets of edges (paths) of 3D meshes
 - Added: `EdgeBasis` for integrating over the edges of 3D meshes
@@ -239,6 +239,8 @@ with respect to documented and/or tested features.
 - Changed: `ElementVector` and `ElementComposite` are optimized via `BlockArray` and `BlockDiscreteField` that avoid storing explicit zeros
 - Changed: Accessing `Mesh.subdomains` or `Mesh.boundaries` with nonexisting tag will now raise `TagKeyError`
 - Changed: `Mesh.__add__` no more removes duplicate nodes (use explicit `Mesh.remove_duplicate_nodes()`)
+- Changed: The DOFs of the edges/facets of H(div)/H(curl) elements are oriented differently; the DOFs of H(div) elements may change sign compared to the previous versions
+- Removed: `Element.orient` and its overrides in `ElementHdiv` and `ElementHcurl`; the orientation is now part of the basis
 - Removed: Support for Python 3.10.
 - Removed: Obsolete projection functions `skfem.utils.project` and `skfem.utils.projection`, replaced by `Basis.project`
 - Removed: Dysfunctional visualization package `skfem.visuals.glvis`

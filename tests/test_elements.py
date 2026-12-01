@@ -37,7 +37,7 @@ from skfem.element import (
     ElementTriRT,
     ElementTriBDM,
     ElementTetN2,
-    ElementTetLagrange,
+    ElementTetP,
     ElementHexN1,
     ElementHexN2,
     ElementTetN1,
@@ -81,7 +81,8 @@ from skfem.helpers import dot, grad, div
 from skfem.models.poisson import laplace, unit_load
 from skfem.utils import solve, condense
 from skfem.mapping import MappingAffine
-from skfem.refdom import RefTet, RefHex
+from skfem.refdom import RefTri, RefTet, RefHex
+from skfem.quadrature import get_quadrature
 
 
 class TestNodality(TestCase):
@@ -746,7 +747,8 @@ def test_element_global_conditioning(m, e, fun):
         ElementTriN2(),
         ElementTriN3(),
         ElementTriHHJ1(),
-        ElementTetLagrange(4),
+        ElementTetP(4),
+        ElementTetP(6),
         ElementTetN2(),
         ElementHexN2(),
     ]
@@ -1195,13 +1197,14 @@ def test_doflocs_curved_mesh(e):
                     atol=1e-12)
 
 
-@pytest.mark.parametrize("p", [1, 2, 3, 4])
-def test_tet_lagrange_nodality_and_derivatives(p):
-    e = ElementTetLagrange(p)
+@pytest.mark.parametrize("p", [1, 2, 3, 4, 5])
+def test_tet_p_basis(p):
+    """The basis is hierarchical, the gradients agree with finite
+    differences, and the traces on the faces are the basis functions of
+    ElementTriP."""
+    e = ElementTetP(p)
     N = len(e.doflocs)
     assert N == (p + 1) * (p + 2) * (p + 3) // 6
-    assert_allclose(np.array([e.lbasis(e.doflocs.T, i)[0]
-                              for i in range(N)]), np.eye(N), atol=1e-12)
     X = np.array([[.1, .2, .3], [.2, .3, .1], [.3, .1, .25]])
     eps = 1e-6
     for i in range(N):
@@ -1210,14 +1213,31 @@ def test_tet_lagrange_nodality_and_derivatives(p):
                         - e.lbasis(X - eps * np.eye(3)[:, [c]], i)[0])
                        / (2. * eps) for c in range(3)])
         assert_allclose(fd, grad, atol=1e-6 * max(1., np.abs(grad).max()))
+    if p > 1:
+        lower = ElementTetP(p - 1)
+        values = [e.lbasis(X, i)[0] for i in range(N)]
+        for i in range(len(lower.doflocs)):
+            v = lower.lbasis(X, i)[0]
+            assert any(np.allclose(v, w, atol=1e-14) for w in values)
+    # the face (x, y, 0) with the vertices (0, 1, 2) of the tetrahedron
+    tri = ElementTriP(p)
+    Y = np.array([[.1, .5, .2], [.3, .2, .6]])
+    Z = np.vstack((Y, 0. * Y[0]))
+    for i in range(3 + 3 * tri.facet_dofs + tri.interior_dofs):
+        if i < 3:
+            j = i
+        elif i < 3 + 3 * tri.facet_dofs:
+            facet, k = divmod(i - 3, tri.facet_dofs)
+            edge = [list(ed) for ed in e.refdom.edges].index(
+                list(tri.refdom.facets[facet]))
+            j = 4 + edge * e.edge_dofs + k
+        else:
+            j = 4 + 6 * e.edge_dofs + i - 3 - 3 * tri.facet_dofs
+        assert_allclose(e.lbasis(Z, j)[0], tri.lbasis(Y, i)[0], atol=1e-14)
 
 
-def test_tet_lagrange_conditioning():
-    """The Vandermonde matrix of the Dubiner polynomials is
-    well-conditioned also for higher degrees."""
-    e = ElementTetLagrange(8)
-    V = e._eval_space(e.doflocs.T)[0].T
-    assert np.linalg.cond(V) < 1e3
+def test_nedelec_conditioning():
+    """The DOF matrices of the Nedelec elements are well-conditioned."""
     for elem in [ElementTetN2(), ElementHexN2()]:
         assert np.linalg.cond(np.linalg.inv(elem._coeffs.T)) < 1e2
 
@@ -1230,8 +1250,8 @@ def test_tet_lagrange_conditioning():
     ]
 )
 @pytest.mark.parametrize("p", [2, 3, 4, 5])
-def test_tet_lagrange_continuity(m, p):
-    e = ElementTetLagrange(p)
+def test_tet_p_continuity(m, p):
+    e = ElementTetP(p)
     fbasis = [InteriorFacetBasis(m, e, side=i) for i in range(2)]
     x = np.random.default_rng(1).random(fbasis[0].N)
     assert_allclose(np.asarray(fbasis[0].interpolate(x)),
@@ -1254,39 +1274,23 @@ def test_tet_lagrange_continuity(m, p):
                      - 2 * x[1] ** 3)),
     ]
 )
-def test_tet_lagrange_exact(p, u, f):
-    """A solution in the finite element space is reproduced exactly with the
-    Dirichlet values given at Basis.doflocs, for any order of the element
-    vertices."""
+def test_tet_p_exact(p, u, f):
+    """A solution in the finite element space is reproduced exactly, for any
+    order of the element vertices."""
     for m in [MeshTet().refined(1), _permuted_tet(MeshTet().refined(1))]:
-        basis = Basis(m, ElementTetLagrange(p))
+        basis = Basis(m, ElementTetP(p))
 
         @LinearForm
         def load(v, w):
             return f(w.x) * v
 
         D = basis.get_dofs()
-        x = basis.zeros()
-        x[D] = u(basis.doflocs[:, D])
+        x = basis.project(u)
         y = solve(*condense(laplace.assemble(basis), load.assemble(basis),
                             x=x, D=D))
         assert_allclose(np.asarray(basis.interpolate(y)),
                         u(np.asarray(basis.global_coordinates())),
-                        atol=1e-12)
-
-
-@pytest.mark.parametrize("p", [3, 4])
-def test_tet_lagrange_doflocs_agree_between_elements(p):
-    m = _permuted_tet(MeshTet().refined(1))
-    e = ElementTetLagrange(p)
-    basis = Basis(m, e)
-    src = e._dof_sources(m)
-    assert src is not None
-    local = m.mapping().F(e.doflocs[src].transpose(2, 1, 0))
-    for i in range(basis.element_dofs.shape[0]):
-        assert_allclose(local[:, :, i],
-                        basis.doflocs[:, basis.element_dofs[i]],
-                        atol=1e-12)
+                        atol=1e-11)
 
 
 def _inverted_tri():
@@ -1371,12 +1375,23 @@ def test_conformity_with_permuted_vertices(m, e):
     assert _conformity_jump(m, e) < 1e-10
 
 
-@pytest.mark.parametrize("p", [1, 2, 3, 4, 5])
-def test_tet_lagrange_dof_matrix(p):
-    """The DOF matrix evaluated at once agrees with the DOFs of the
-    entities, which orient the basis functions."""
-    from skfem.element.element_dofs import ElementDOFs
-    e = ElementTetLagrange(p)
-    space = range(len(e._coeffs))
-    assert_allclose(e._dof_matrix(space, e._space_function),
-                    ElementDOFs._dof_matrix(e, space, e._space_function))
+@pytest.mark.parametrize(
+    "e,ref,mass,stiffness",
+    [
+        (ElementTriP(9), RefTri, 5e4, 2e3),
+        (ElementTetP(6), RefTet, 1e5, 1e4),
+    ]
+)
+def test_hierarchical_conditioning(e, ref, mass, stiffness):
+    """The condition numbers of the diagonally scaled mass and stiffness
+    matrices of the reference element grow slowly with the degree."""
+    X, W = get_quadrature(ref, 2 * e.maxdeg)
+    N = len(e.doflocs)
+    V = np.array([e.lbasis(X, i)[0] for i in range(N)])
+    G = np.array([e.lbasis(X, i)[1] for i in range(N)])
+    for A, bound, nullity in [((V * W) @ V.T, mass, 0),
+                              (np.einsum('aiq,biq,q->ab', G, G, W),
+                               stiffness, 1)]:
+        d = 1. / np.sqrt(np.diag(A))
+        lam = np.sort(np.linalg.eigvalsh(d[:, None] * A * d))[nullity:]
+        assert lam[-1] / lam[0] < bound

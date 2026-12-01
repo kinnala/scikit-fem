@@ -45,7 +45,7 @@ from skfem.element import (
     ElementTetN2,
     ElementHexN1,
     ElementHexN2,
-    ElementTetLagrange,
+    ElementTetP,
 )
 from skfem.assembly import FacetBasis, Basis
 from skfem.mesh import (MeshHex, MeshLine, MeshQuad, MeshTet, MeshTri,
@@ -823,7 +823,7 @@ def test_convergence_hcurl_3d(mesh, elem, nrefs, rates):
 
 
 @pytest.mark.parametrize("p", [2, 3])
-def test_convergence_tet_lagrange(p):
+def test_convergence_tet_p(p):
     """Poisson with the tetrahedral elements of degree p."""
 
     def exact(x):
@@ -836,7 +836,7 @@ def test_convergence_tet_lagrange(p):
     hs, L2s = [], []
     for n in [1, 2, 3]:
         m = MeshTet().refined(n)
-        basis = Basis(m, ElementTetLagrange(p))
+        basis = Basis(m, ElementTetP(p))
         x = solve(*condense(laplace.assemble(basis),
                             load.assemble(basis),
                             D=basis.get_dofs()))

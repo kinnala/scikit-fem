@@ -81,35 +81,12 @@ def _entity_quadrature(nverts, order):
     return Y, W
 
 
-def lattice_points(refdom, vertices, p):
-    """The points of the equispaced lattice of order ``p`` in the interior of
-    an edge, a triangle or a tetrahedron, ordered using the given order of
-    its vertices."""
-    w = [refdom.p[:, v] for v in vertices]
-    if len(vertices) == 2:
-        return [w[0] + k / p * (w[1] - w[0]) for k in range(1, p)]
-    if len(vertices) == 3:
-        return [w[0] + i / p * (w[1] - w[0]) + j / p * (w[2] - w[0])
-                for i in range(1, p) for j in range(1, p - i)]
-    return [w[0] + i / p * (w[1] - w[0]) + j / p * (w[2] - w[0])
-            + k / p * (w[3] - w[0])
-            for i in range(1, p) for j in range(1, p - i)
-            for k in range(1, p - i - j)]
-
-
-def point_values(elem, points, basis, evaluate=None):
-    """Evaluate the values at the given points, shape (number of points,
-    number of functions)."""
-    evaluate = elem.lbasis if evaluate is None else evaluate
-    X = np.array(points).T
-    return np.array([evaluate(X, i)[0] for i in basis]).T
-
-
-def lattice_values(elem, vertices, basis, p, evaluate=None):
-    """Evaluate the values at the points of the equispaced lattice of order
-    ``p`` in the interior of an entity, see ``lattice_points``."""
-    return point_values(elem, lattice_points(elem.refdom, vertices, p),
-                        basis, evaluate)
+def edge_values(elem, vertices, basis, n):
+    """Evaluate the values at the ``n`` equispaced points in the interior of
+    an edge ordered from ``vertices[0]`` to ``vertices[1]``."""
+    w0, w1 = (elem.refdom.p[:, v] for v in vertices)
+    X = np.array([w0 + k / (n + 1) * (w1 - w0) for k in range(1, n + 1)]).T
+    return np.array([elem.lbasis(X, i)[0] for i in basis]).T
 
 
 def face_tangential_moments(elem, vertices, basis, n, evaluate=None):

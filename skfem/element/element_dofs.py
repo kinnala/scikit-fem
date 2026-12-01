@@ -17,45 +17,33 @@ class ElementDOFs:
       DOFs of an edge or a facet, given the order of its vertices, for the
       functions ``basis`` evaluated by ``evaluate(X, k)``, see the helpers in
       :mod:`~skfem.element.element_transforms`.
-    - ``_nodal_dofs(basis, evaluate)`` and ``_interior_dofs(basis,
-      evaluate)`` if the element has nodal or interior DOFs.
+    - ``_interior_dofs(basis, evaluate)`` if the element has interior DOFs.
 
     and calls ``_init_dofs()`` when the numbers of the DOFs are set.  The
     DOFs of the edges and the facets are oriented using
-    :mod:`~skfem.element.element_transforms`.  A class may override
-    ``_dof_matrix(basis, evaluate)`` which evaluates all the DOFs, e.g., if
-    they can be evaluated at once.
+    :mod:`~skfem.element.element_transforms`.
 
     """
 
     def _init_dofs(self):
         self._X = np.array([])
         space = range(len(self._eval_space(self.refdom.p[:, :1])[0]))
-        D = self._dof_matrix(space, self._space_function)
+        rows = []
+        for kind, _, vertices, _ in _entities(self):
+            rows += list(self._entity_dofs(kind, list(vertices), space,
+                                           self._space_function))
+        if self.interior_dofs > 0:
+            rows += list(self._interior_dofs(space, self._space_function))
+        D = np.array(rows)
         if D.shape[0] != D.shape[1]:
             raise ValueError("The DOFs are not unisolvent.")
         self._coeffs = np.linalg.inv(D).T
         self._X = np.array([])
 
-    def _dof_matrix(self, basis, evaluate):
-        """Evaluate all the DOFs for the given functions."""
-        rows = []
-        if self.nodal_dofs > 0:
-            rows += list(self._nodal_dofs(basis, evaluate))
-        for kind, _, vertices, _ in _entities(self):
-            rows += list(self._entity_dofs(kind, list(vertices), basis,
-                                           evaluate))
-        if self.interior_dofs > 0:
-            rows += list(self._interior_dofs(basis, evaluate))
-        return np.array(rows)
-
     def _eval_space(self, X):
         raise NotImplementedError
 
     def _entity_dofs(self, kind, vertices, basis, evaluate):
-        raise NotImplementedError
-
-    def _nodal_dofs(self, basis, evaluate):
         raise NotImplementedError
 
     def _interior_dofs(self, basis, evaluate):
