@@ -2,6 +2,8 @@ import numpy as np
 
 from ..element_h1 import ElementH1
 from ...refdom import RefTri
+from ..element_transforms import edge_moments
+from ..orthogonal import scaled_jacobi
 
 
 def _scaled_legendre(n, s, t):
@@ -47,16 +49,21 @@ def _scaled_integrated_legendre(n, s, t):
 class ElementTriP(ElementH1):
     """Piecewise :math:`p`'th order element with a hierarchical basis.
 
-    The vertex basis functions are the barycentric coordinates, the edge
-    basis functions are scaled integrated Legendre polynomials and the
-    interior basis functions are bubbles multiplied by products of scaled
-    Legendre polynomials.  The basis of degree :math:`p` is contained in the
-    basis of degree :math:`p + 1`.  Only the vertex DOFs are nodal.
+    The vertex basis functions are the barycentric coordinates and the edge
+    basis functions are scaled integrated Legendre polynomials.  The interior
+    basis functions are products of an edge basis function and a Jacobi
+    polynomial whose weight depends on the degree of the edge basis
+    function, multiplied by the remaining barycentric coordinate, so that
+    the condition numbers of the matrices grow slowly with the degree.  The
+    basis of degree :math:`p` is contained in the basis of degree
+    :math:`p + 1`.  Only the vertex DOFs are nodal.
 
     """
 
     nodal_dofs = 1
     refdom = RefTri
+
+    _transform_params = ('p',)
 
     def __init__(self, p):
         if p < 1:
@@ -70,13 +77,15 @@ class ElementTriP(ElementH1):
             [[0., 0.], [1., 0.], [0., 1.]]
             + [[np.nan, np.nan]] * (3 * self.facet_dofs + self.interior_dofs)
         )
-        self._interior = [(i, n - i)
-                          for n in range(p - 2)
-                          for i in range(n, -1, -1)]
+        # the degrees of the edge function and the Jacobi polynomial
+        self._interior = [(i, d - 1 - i)
+                          for d in range(3, p + 1)
+                          for i in range(d - 1, 1, -1)]
 
-    def reversed_facet_dof(self, j):
-        # L_k(-s) = (-1) ** k L_k(s) where k = j + 2
-        return j, (-1.) ** j
+    def _entity_dof_matrix(self, kind, vertices, basis):
+        # the moments of the derivative along the facet
+        return edge_moments(self, vertices, basis, self.facet_dofs,
+                            lambda phi, dphi, t: t @ dphi, shift=1)
 
     def lbasis(self, X, i):
         x, y = X
@@ -101,21 +110,21 @@ class ElementTriP(ElementH1):
 
         elif i < 3 + 3 * self.facet_dofs + self.interior_dofs:
             m, n = self._interior[i - 3 - 3 * self.facet_dofs]
-            bubble = lam[0] * lam[1] * lam[2]
-            dbubble = np.array([
-                sum(dlam[c, d] * np.prod(np.delete(lam, c, axis=0), axis=0)
-                    for c in range(3))
-                for d in range(2)
-            ])
-            P, Ps, Pt = _scaled_legendre(m, lam[1] - lam[0], lam[0] + lam[1])
-            Q, Qs, _ = _scaled_legendre(n, 2. * lam[2] - 1., 1. + zero)
-            f, g = P[m], Q[n]
-            df = np.array([Ps[m] * (dlam[1, d] - dlam[0, d])
-                           + Pt[m] * (dlam[0, d] + dlam[1, d])
+            # the edge function of the degree m of the edge (0, 1)
+            L, Ls, Lt = _scaled_integrated_legendre(m, lam[1] - lam[0],
+                                                    lam[0] + lam[1])
+            f = L[m]
+            df = np.array([Ls[m] * (dlam[1, d] - dlam[0, d])
+                           + Lt[m] * (dlam[0, d] + dlam[1, d])
                            for d in range(2)])
-            dg = np.array([2. * Qs[n] * dlam[2, d] for d in range(2)])
-            phi = bubble * f * g
-            dphi = dbubble * f * g + bubble * df * g + bubble * f * dg
+            # the Jacobi polynomial of the degree n with the weight 2m - 1
+            P, Ps, _ = scaled_jacobi(n, 2 * m - 1, 2. * lam[2] - 1.,
+                                     1. + zero)
+            g = lam[2] * P[n]
+            dg = np.array([dlam[2, d] * (P[n] + 2. * lam[2] * Ps[n])
+                           for d in range(2)])
+            phi = f * g
+            dphi = df * g + f * dg
 
         else:
             self._index_error()

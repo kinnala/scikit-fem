@@ -16,6 +16,8 @@ class ElementQuadN1(ElementHcurl):
                         [0.0, 0.5]])
     refdom = RefQuad
 
+    _transform_params = ()
+
     def lbasis(self, X, i):
         x, y = X
         nil = np.zeros_like(x)

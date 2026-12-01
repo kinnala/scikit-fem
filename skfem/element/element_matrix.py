@@ -1,10 +1,19 @@
 import numpy as np
-from .element_hdiv import ElementHdiv
+from .element import Element
+from .element_transforms import entity_means, entity_normal
 from .discrete_field import DiscreteField
 
 
-class ElementMatrix(ElementHdiv):
+class ElementMatrix(Element):
     """Matrix Piola mapping."""
+
+    def _entity_dof_matrix(self, kind, vertices, basis):
+        """The mean of the normal-normal component over a facet."""
+        if kind != 'facet' or self.facet_dofs != 1:
+            raise NotImplementedError("{} must define _entity_dof_matrix."
+                                      .format(type(self).__name__))
+        n = entity_normal(self.refdom, vertices)
+        return entity_means(self, vertices, basis, lambda phi: n @ (n @ phi))
 
     def gbasis(self, mapping, X, i, tind=None):
         """Matrix Piola transformation."""
@@ -24,4 +33,7 @@ class ElementMatrix(ElementHdiv):
                 value=np.einsum('ijkl,jakl,bakl,kl->ibkl', DF, phi, DF,
                                 weight),
             ),)
+        raise NotImplementedError
+
+    def lbasis(self, X, i):
         raise NotImplementedError

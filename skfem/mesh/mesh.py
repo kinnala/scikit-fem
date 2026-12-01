@@ -1252,9 +1252,14 @@ class Mesh:
         from skfem.assembly import Dofs
 
         mapping = mesh.mapping()
-        nelem = cls.elem
-        dofs = Dofs(mesh, nelem())
-        locs = mapping.F(nelem.doflocs.T)
+        nelem = cls.elem()
+        dofs = Dofs(mesh, nelem)
+        src = nelem._dof_sources(mesh)
+        if src is None:
+            locs = mapping.F(nelem.doflocs.T)
+        else:
+            # the DOFs of reoriented entities are reordered
+            locs = mapping.F(nelem.doflocs[src].transpose(2, 1, 0))
         doflocs = np.zeros((locs.shape[0], dofs.N))
 
         assert dofs.element_dofs is not None

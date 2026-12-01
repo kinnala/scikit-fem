@@ -29,6 +29,14 @@ class ElementVector(Element):
                 for i in range(self.dim * elem.doflocs.shape[0])
             ])
 
+    def _dof_sources(self, mesh):
+        src = self.elem._dof_sources(mesh)
+        if src is None:
+            return None
+        d = self.dim
+        return np.array([src[i // d] * d + i % d
+                         for i in range(d * src.shape[0])])
+
     @property
     def dim(self):
         return self._dim

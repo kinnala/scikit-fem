@@ -13,6 +13,8 @@ class ElementQuadRT1(ElementHdiv):
     doflocs = np.array([[0.5, 0.0], [1.0, 0.5], [0.5, 1.0], [0.0, 0.5]])
     refdom = RefQuad
 
+    _transform_params = ()
+
     def lbasis(self, X, i):
         x, y = X
         zero = np.zeros_like(x)

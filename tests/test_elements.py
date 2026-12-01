@@ -1,3 +1,4 @@
+import itertools
 from unittest import TestCase
 
 import numpy as np
@@ -17,6 +18,10 @@ from skfem.element import (
     ElementQuad2,
     ElementQuadP,
     ElementQuadRT1,
+    ElementQuadN1,
+    ElementTetRT1,
+    ElementHexRT1,
+    ElementTriHHJ0,
     ElementQuadS2,
     ElementTetMini,
     ElementTetP0,
@@ -31,6 +36,11 @@ from skfem.element import (
     ElementTriP,
     ElementTriRT,
     ElementTriBDM,
+    ElementTetN2,
+    ElementTetP,
+    ElementHexN1,
+    ElementHexN2,
+    ElementTetN1,
     ElementLineHermite,
     ElementTriP1G,
     ElementTriP2G,
@@ -64,14 +74,15 @@ from skfem.element import (
     ElementTetMorley,
     ElementTetMWX3,
 )
-from skfem.mesh import MeshHex, MeshLine, MeshQuad, MeshTet, MeshTri
+from skfem.mesh import MeshHex, MeshLine, MeshQuad, MeshTet, MeshTri, MeshTri2
 from skfem.assembly import (Basis, FacetBasis, Functional, BilinearForm,
                             LinearForm, InteriorFacetBasis)
 from skfem.helpers import dot, grad, div
 from skfem.models.poisson import laplace, unit_load
 from skfem.utils import solve, condense
 from skfem.mapping import MappingAffine
-from skfem.refdom import RefTet
+from skfem.refdom import RefTri, RefTet, RefHex
+from skfem.quadrature import get_quadrature
 
 
 class TestNodality(TestCase):
@@ -720,6 +731,35 @@ def test_element_global_conditioning(m, e, fun):
     assert_allclose(np.asarray(basis.interpolate(y)), fun(X), atol=1e-11)
 
 
+@pytest.mark.parametrize(
+    "e",
+    [
+        ElementTriP(2),
+        ElementTriP(5),
+        ElementTriP3(),
+        ElementTriP4(),
+        ElementQuadP(5),
+        ElementTriRT(1),
+        ElementTriRT(3),
+        ElementTriRT2(),
+        ElementTriBDM1(),
+        ElementTriBDM(3),
+        ElementTriN2(),
+        ElementTriN3(),
+        ElementTriHHJ1(),
+        ElementTetP(4),
+        ElementTetP(6),
+        ElementTetN2(),
+        ElementHexN2(),
+    ]
+)
+def test_entity_dof_transforms(e):
+    """The DOFs of each edge and facet, in any order of its vertices, vanish
+    for the other basis functions."""
+    from skfem.element.element_transforms import check_transforms
+    check_transforms(e)
+
+
 def _unsorted_tri():
     """A triangle mesh where the element vertices are not sorted."""
     m = MeshTri().refined(2)
@@ -827,48 +867,6 @@ def test_quad_p_facet_dof_orientation(p):
     assert_allclose(sols[0], sols[1], atol=1e-12)
 
 
-def _facet_jumps(m, e, x):
-    """Jumps across the interior facets in the conserved component."""
-    fbasis = [InteriorFacetBasis(m, e, side=i) for i in range(2)]
-    u = [np.asarray(fb.interpolate(x)) for fb in fbasis]
-    n = fbasis[0].normals
-    if isinstance(e, ElementTriHHJ1):
-        return np.einsum('i...,ij...,j...', n, u[0] - u[1], n)
-    if isinstance(e, (ElementTriN1, ElementTriN2, ElementTriN3)):
-        return np.einsum('i...,i...', u[0] - u[1], np.array([-n[1], n[0]]))
-    return np.einsum('i...,i...', u[0] - u[1], n)
-
-
-@pytest.mark.parametrize(
-    "m",
-    [
-        MeshTri().refined(2),
-        _unsorted_tri(),
-    ]
-)
-@pytest.mark.parametrize(
-    "e",
-    [
-        ElementTriRT1(),
-        ElementTriRT2(),
-        ElementTriBDM1(),
-        ElementTriN1(),
-        ElementTriN2(),
-        ElementTriN3(),
-        ElementTriHHJ1(),
-        ElementTriRT(3),
-        ElementTriRT(5),
-        ElementTriBDM(2),
-        ElementTriBDM(4),
-    ]
-)
-def test_tri_piola_facet_dof_orientation(m, e):
-    """The normal, tangential or normal-normal component is continuous also
-    if the element vertices are not sorted."""
-    x = np.random.default_rng(0).random(Basis(m, e).N)
-    assert_allclose(_facet_jumps(m, e, x), 0., atol=1e-10)
-
-
 def test_tri_n3_facet_basis():
     """ElementTriN3 can be used with FacetBasis."""
     m = MeshTri().refined(1)
@@ -892,8 +890,8 @@ def test_tri_n3_facet_basis():
 )
 def test_tri_rt_facet_moments(e):
     """The facet DOFs are the moments of the normal component against the
-    Legendre polynomials, defined using the global facet normal and the
-    direction of increasing global vertex indices."""
+    Legendre polynomials, defined using the direction of increasing global
+    vertex indices and the normal given by it."""
     m = _unsorted_tri()
     m = MeshTri(m.p + .05 * np.sin(5. * m.p[::-1]), m.t, sort_t=False)
     basis = Basis(m, e)
@@ -905,9 +903,11 @@ def test_tri_rt_facet_moments(e):
     p0, p1 = m.p[:, m.facets[0, find]], m.p[:, m.facets[1, find]]
     s = (np.einsum('i...,i...', X - p0[:, :, None], (p1 - p0)[:, :, None])
          / np.sum((p1 - p0) ** 2, axis=0)[:, None])
+    assert (m.facets[0] < m.facets[1]).all()
+    n = (np.array([p1[1] - p0[1], p0[0] - p1[0]])
+         / np.sqrt(np.sum((p1 - p0) ** 2, axis=0)))[:, :, None]
     for fb in fbasis:
-        un = np.einsum('i...,i...', np.asarray(fb.interpolate(x)),
-                       fbasis[0].normals)
+        un = np.einsum('i...,i...', np.asarray(fb.interpolate(x)), n)
         for j in range(e.facet_dofs):
             c = np.zeros(j + 1)
             c[j] = 1.
@@ -969,29 +969,6 @@ def test_tri_rt_same_space(e, elem):
         assert_allclose(f, g, atol=1e-12)
 
 
-@pytest.mark.parametrize("e", [ElementTriRT(3, derivatives=1),
-                               ElementTriBDM(2, derivatives=1)])
-def test_tri_rt_gradient(e):
-    """The gradient of a projected polynomial field is exact on distorted
-    meshes with unsorted element vertices."""
-    m = _unsorted_tri()
-    m = MeshTri(m.p + .05 * np.sin(5. * m.p[::-1]), m.t, sort_t=False)
-
-    def fun(x):
-        return np.array([x[0] ** 2 - x[1], x[0] * x[1] + 2. * x[1] ** 2])
-
-    def gradfun(x):
-        return np.array([[2. * x[0], -1. + 0. * x[0]],
-                         [x[1], x[0] + 4. * x[1]]])
-
-    y = Basis(m, e).project(fun)
-    for basis in [Basis(m, e), FacetBasis(m, e)]:
-        u = basis.interpolate(y)
-        X = np.asarray(basis.global_coordinates())
-        assert_allclose(np.asarray(u), fun(X), atol=1e-12)
-        assert_allclose(np.asarray(u.grad), gradfun(X), atol=1e-11)
-
-
 @pytest.mark.parametrize(
     "m,e",
     [
@@ -1037,10 +1014,384 @@ def test_element_global_min_derivatives():
         Basis(MeshTri(), ElementTriArgyrisBroken(derivatives=0))
 
 
-def test_tri_rt_derivatives():
-    """The gradient of ElementTriRT and ElementTriBDM is optional."""
-    m = MeshTri().refined(1)
-    for e in [ElementTriRT(2), ElementTriBDM(2)]:
-        assert Basis(m, e).basis[0][0].grad is None
-    with pytest.raises(ValueError):
-        ElementTriBDM(2, derivatives=2)
+def _permuted_tet(m, seed=0):
+    """Permute the vertices of each tetrahedron randomly."""
+    rng = np.random.default_rng(seed)
+    perms = list(itertools.permutations(range(4)))
+    t = np.array([m.t[list(perms[rng.integers(24)]), k]
+                  for k in range(m.nelements)]).T
+    return MeshTet(m.p, t)
+
+
+def _permuted_hex(m, proper=True, seed=0):
+    """Apply a random symmetry of the cube to the vertices of each
+    hexahedron."""
+    P = RefHex.p
+    syms = []
+    for perm in itertools.permutations(range(3)):
+        for flips in itertools.product([1., -1.], repeat=3):
+            M = np.zeros((3, 3))
+            for i, j in enumerate(perm):
+                M[i, j] = flips[i]
+            if proper and np.linalg.det(M) < 0:
+                continue
+            Q = M @ (P - .5) + .5
+            syms.append([int(np.argmin(np.sum((P - Q[:, [k]]) ** 2, axis=0)))
+                         for k in range(8)])
+    rng = np.random.default_rng(seed)
+    t = np.array([m.t[syms[rng.integers(len(syms))], k]
+                  for k in range(m.nelements)]).T
+    return MeshHex(m.p, t)
+
+
+@pytest.mark.parametrize(
+    "m,e",
+    [
+        (MeshTet().refined(1), ElementTetN1()),
+        (_permuted_tet(MeshTet().refined(1)), ElementTetN1()),
+        (MeshTet().refined(1), ElementTetN2()),
+        (_permuted_tet(MeshTet().refined(1)), ElementTetN2()),
+        (MeshHex().refined(1), ElementHexN1()),
+        (_permuted_hex(MeshHex().refined(1)), ElementHexN1()),
+        (_permuted_hex(MeshHex().refined(1), proper=False), ElementHexN1()),
+        (MeshHex().refined(1), ElementHexN2()),
+        (_permuted_hex(MeshHex().refined(1)), ElementHexN2()),
+        (_permuted_hex(MeshHex().refined(1), proper=False), ElementHexN2()),
+    ]
+)
+def test_hcurl_3d_tangential_continuity(m, e):
+    """The tangential component is continuous for any order of the element
+    vertices."""
+    fbasis = [InteriorFacetBasis(m, e, side=i) for i in range(2)]
+    x = np.random.default_rng(1).random(fbasis[0].N)
+    du = (np.asarray(fbasis[0].interpolate(x))
+          - np.asarray(fbasis[1].interpolate(x)))
+    n = fbasis[0].normals
+    assert_allclose(du - np.einsum('i...,i...', du, n) * n, 0., atol=1e-11)
+
+
+@pytest.mark.parametrize(
+    "m,e",
+    [
+        (_permuted_tet(MeshTet().refined(1)), ElementTetN1()),
+        (_permuted_tet(MeshTet().refined(1)), ElementTetN2()),
+        (_permuted_hex(MeshHex().refined(1)), ElementHexN1()),
+        (_permuted_hex(MeshHex().refined(1), proper=False), ElementHexN2()),
+    ]
+)
+def test_hcurl_3d_edge_moments(m, e):
+    """The edge DOFs are the moments of the tangential component against the
+    Legendre polynomials, using the direction of increasing global vertex
+    indices."""
+    x = np.random.default_rng(0).random(Basis(m, e).N)
+    s, ws = np.polynomial.legendre.leggauss(4)
+    s, ws = (s + 1.) / 2., ws / 2.
+    P = e.refdom.p
+    for k, (a, b) in enumerate(e.refdom.edges):
+        for forward in [True, False]:
+            elements = np.nonzero((m.t[a] < m.t[b]) == forward)[0]
+            if len(elements) == 0:
+                continue
+            # points from the vertex with the lower global index
+            lo, hi = (a, b) if forward else (b, a)
+            X = P[:, [lo]] + (P[:, hi] - P[:, lo])[:, None] * s
+            basis = Basis(m, e, quadrature=(X, ws), elements=elements)
+            tangent = m.p[:, m.t[hi, elements]] - m.p[:, m.t[lo, elements]]
+            ut = np.einsum('ieq,ie->eq', np.asarray(basis.interpolate(x)),
+                           tangent)
+            for j in range(e.edge_dofs):
+                c = np.zeros(j + 1)
+                c[j] = 1.
+                moment = np.sum(ut * np.polynomial.legendre.legval(
+                    2. * s - 1., c) * ws, axis=1)
+                assert_allclose(moment,
+                                x[basis.element_dofs[k * e.edge_dofs + j]],
+                                atol=1e-11)
+
+
+@pytest.mark.parametrize(
+    "e",
+    [ElementTetN1(), ElementTetN2(), ElementHexN1(), ElementHexN2()]
+)
+def test_hcurl_3d_curl(e):
+    """The curl matches central finite differences."""
+    X = np.array([[.1, .2, .3, .15],
+                  [.2, .1, .25, .3],
+                  [.3, .4, .1, .2]])
+    eps = 1e-6
+    for i in range(len(e.doflocs)):
+        _, curl = e.lbasis(X, i)
+        d = np.array([[(e.lbasis(X + eps * np.eye(3)[:, [c]], i)[0][r]
+                        - e.lbasis(X - eps * np.eye(3)[:, [c]], i)[0][r])
+                       / (2. * eps) for c in range(3)] for r in range(3)])
+        fd = np.array([d[2, 1] - d[1, 2],
+                       d[0, 2] - d[2, 0],
+                       d[1, 0] - d[0, 1]])
+        assert_allclose(fd, curl, atol=1e-6 * max(1., np.abs(curl).max()))
+
+
+@pytest.mark.parametrize(
+    "e,p",
+    [
+        (ElementTriP3(), 3),
+        (ElementTriP4(), 4),
+        (ElementVector(ElementTriP3()), 3),
+        (ElementTriP3() * ElementTriP4(), 3),
+    ]
+)
+def test_doflocs_reversed_facets(e, p):
+    """Nodal interpolation using Basis.doflocs is exact also if the DOFs of
+    reversed facets are reordered."""
+    basis = Basis(_unsorted_tri(), e)
+
+    def fun(x):
+        return x[0] ** p - x[0] * x[1] ** (p - 1) + x[1]
+
+    y = fun(basis.doflocs)
+    X = np.asarray(basis.global_coordinates())
+    for u in (basis.interpolate(y) if hasattr(e, 'elems')
+              else [basis.interpolate(y)]):
+        assert_allclose(np.asarray(u), fun(X) * np.ones_like(np.asarray(u)),
+                        atol=1e-12)
+
+
+@pytest.mark.parametrize(
+    "e",
+    [
+        ElementTriP3(),
+        ElementTriP4(),
+        ElementTriRT2(),
+        ElementTriBDM1(),
+        ElementTriN2(),
+        ElementTriN3(),
+        ElementTriHHJ1(),
+    ]
+)
+def test_doflocs_agree_between_elements(e):
+    """The elements sharing a DOF map it to the same location."""
+    m = _unsorted_tri()
+    basis = Basis(m, e)
+    src = e._dof_sources(m)
+    if src is None:
+        local = m.mapping().F(e.doflocs.T)
+    else:
+        local = m.mapping().F(e.doflocs[src].transpose(2, 1, 0))
+    for i in range(basis.element_dofs.shape[0]):
+        assert_allclose(local[:, :, i],
+                        basis.doflocs[:, basis.element_dofs[i]],
+                        atol=1e-12)
+
+
+@pytest.mark.parametrize("e", [ElementTriP3(), ElementTriP4()])
+def test_doflocs_curved_mesh(e):
+    """The DOF locations on a quadratic mesh do not depend on the order of
+    the element vertices."""
+    m = MeshTri2.init_circle(2)
+    rot = np.random.default_rng(1).integers(0, 3, m.t.shape[1])
+    t = np.array([np.roll(m.t[:, k], r) for k, r in enumerate(rot)]).T
+    basis = Basis(m, e)
+    rotated = Basis(MeshTri2(m.doflocs, t), e)
+    shared = np.concatenate((basis.nodal_dofs.flatten(),
+                             basis.facet_dofs.flatten()))
+    assert_allclose(rotated.doflocs[:, shared], basis.doflocs[:, shared],
+                    atol=1e-12)
+
+
+@pytest.mark.parametrize("p", [1, 2, 3, 4, 5])
+def test_tet_p_basis(p):
+    """The basis is hierarchical, the gradients agree with finite
+    differences, and the traces on the faces are the basis functions of
+    ElementTriP."""
+    e = ElementTetP(p)
+    N = len(e.doflocs)
+    assert N == (p + 1) * (p + 2) * (p + 3) // 6
+    X = np.array([[.1, .2, .3], [.2, .3, .1], [.3, .1, .25]])
+    eps = 1e-6
+    for i in range(N):
+        _, grad = e.lbasis(X, i)
+        fd = np.array([(e.lbasis(X + eps * np.eye(3)[:, [c]], i)[0]
+                        - e.lbasis(X - eps * np.eye(3)[:, [c]], i)[0])
+                       / (2. * eps) for c in range(3)])
+        assert_allclose(fd, grad, atol=1e-6 * max(1., np.abs(grad).max()))
+    if p > 1:
+        lower = ElementTetP(p - 1)
+        values = [e.lbasis(X, i)[0] for i in range(N)]
+        for i in range(len(lower.doflocs)):
+            v = lower.lbasis(X, i)[0]
+            assert any(np.allclose(v, w, atol=1e-14) for w in values)
+    # the face (x, y, 0) with the vertices (0, 1, 2) of the tetrahedron
+    tri = ElementTriP(p)
+    Y = np.array([[.1, .5, .2], [.3, .2, .6]])
+    Z = np.vstack((Y, 0. * Y[0]))
+    for i in range(3 + 3 * tri.facet_dofs + tri.interior_dofs):
+        if i < 3:
+            j = i
+        elif i < 3 + 3 * tri.facet_dofs:
+            facet, k = divmod(i - 3, tri.facet_dofs)
+            edge = [list(ed) for ed in e.refdom.edges].index(
+                list(tri.refdom.facets[facet]))
+            j = 4 + edge * e.edge_dofs + k
+        else:
+            j = 4 + 6 * e.edge_dofs + i - 3 - 3 * tri.facet_dofs
+        assert_allclose(e.lbasis(Z, j)[0], tri.lbasis(Y, i)[0], atol=1e-14)
+
+
+def test_nedelec_conditioning():
+    """The DOF matrices of the Nedelec elements are well-conditioned."""
+    for elem in [ElementTetN2(), ElementHexN2()]:
+        assert np.linalg.cond(np.linalg.inv(elem._coeffs.T)) < 1e2
+
+
+@pytest.mark.parametrize(
+    "m",
+    [
+        MeshTet().refined(1),
+        _permuted_tet(MeshTet().refined(1)),
+    ]
+)
+@pytest.mark.parametrize("p", [2, 3, 4, 5])
+def test_tet_p_continuity(m, p):
+    e = ElementTetP(p)
+    fbasis = [InteriorFacetBasis(m, e, side=i) for i in range(2)]
+    x = np.random.default_rng(1).random(fbasis[0].N)
+    assert_allclose(np.asarray(fbasis[0].interpolate(x)),
+                    np.asarray(fbasis[1].interpolate(x)), atol=1e-11)
+
+
+@pytest.mark.parametrize(
+    "p,u,f",
+    [
+        (3,
+         lambda x: x[0] ** 3 - 2 * x[0] * x[1] * x[2] + x[2] ** 2 * x[1],
+         lambda x: -(6 * x[0] + 2 * x[1])),
+        (4,
+         lambda x: x[0] ** 4 + x[1] ** 2 * x[2] ** 2 - x[0] * x[1] ** 3,
+         lambda x: -(12 * x[0] ** 2 + 2 * x[2] ** 2 + 2 * x[1] ** 2
+                     - 6 * x[0] * x[1])),
+        (5,
+         lambda x: x[0] ** 5 - x[1] ** 3 * x[2] ** 2 + x[0] * x[1] * x[2],
+         lambda x: -(20 * x[0] ** 3 - 6 * x[1] * x[2] ** 2
+                     - 2 * x[1] ** 3)),
+    ]
+)
+def test_tet_p_exact(p, u, f):
+    """A solution in the finite element space is reproduced exactly, for any
+    order of the element vertices."""
+    for m in [MeshTet().refined(1), _permuted_tet(MeshTet().refined(1))]:
+        basis = Basis(m, ElementTetP(p))
+
+        @LinearForm
+        def load(v, w):
+            return f(w.x) * v
+
+        D = basis.get_dofs()
+        x = basis.project(u)
+        y = solve(*condense(laplace.assemble(basis), load.assemble(basis),
+                            x=x, D=D))
+        assert_allclose(np.asarray(basis.interpolate(y)),
+                        u(np.asarray(basis.global_coordinates())),
+                        atol=1e-11)
+
+
+def _inverted_tri():
+    """A triangle mesh where the vertices of the elements are permuted, so
+    that some of the elements are inverted."""
+    m = MeshTri().refined(2)
+    rng = np.random.default_rng(2)
+    t = np.array([m.t[rng.permutation(3), k]
+                  for k in range(m.nelements)]).T
+    return MeshTri(m.p, t, sort_t=False)
+
+
+def _inverted_quad():
+    """A quadrilateral mesh where the cycles of the element vertices are
+    rotated and reversed in some elements."""
+    m = _rotated_quad()
+    return MeshQuad(m.p, np.array([c[::-1] if k % 3 == 0 else c
+                                   for k, c in enumerate(m.t.T)]).T)
+
+
+def _conformity_jump(m, e):
+    """The largest jump of the conserved component across the interior
+    facets of a random finite element function."""
+    x = np.random.default_rng(0).random(Basis(m, e).N)
+    fbasis = [InteriorFacetBasis(m, e, side=i) for i in range(2)]
+    u = [np.asarray(fb.interpolate(x)) for fb in fbasis]
+    n = fbasis[0].normals
+    ju = u[0] - u[1]
+    if ju.ndim == n.ndim + 1:
+        # matrix valued, the normal-normal component
+        jump = np.einsum('i...,ij...,j...', n, ju, n)
+    elif isinstance(e, (ElementTriN1, ElementTriN2, ElementTriN3,
+                        ElementQuadN1)):
+        jump = np.einsum('i...,i...', ju, np.array([-n[1], n[0]]))
+    elif isinstance(e, (ElementTetN1, ElementTetN2, ElementHexN1,
+                        ElementHexN2)):
+        jump = np.cross(n, ju, axis=0)
+    else:
+        jump = np.einsum('i...,i...', ju, n)
+    return np.abs(jump).max() / np.abs(np.asarray(u[0])).max()
+
+
+_TRI_CONFORMING = [
+    ElementTriRT1(),
+    ElementTriRT2(),
+    ElementTriBDM1(),
+    ElementTriN1(),
+    ElementTriN2(),
+    ElementTriN3(),
+    ElementTriHHJ0(),
+    ElementTriHHJ1(),
+    ElementTriRT(3),
+    ElementTriRT(5),
+    ElementTriBDM(2),
+    ElementTriBDM(4),
+]
+
+
+@pytest.mark.parametrize(
+    "m,e",
+    [(m, e)
+     for m in (MeshTri().refined(2), _unsorted_tri(), _inverted_tri())
+     for e in _TRI_CONFORMING]
+    + [
+        (_rotated_quad(), ElementQuadRT1()),
+        (_rotated_quad(), ElementQuadN1()),
+        (_inverted_quad(), ElementQuadRT1()),
+        (_inverted_quad(), ElementQuadN1()),
+        (_permuted_tet(MeshTet().refined(1)), ElementTetRT1()),
+        (_permuted_tet(MeshTet().refined(1)), ElementTetN1()),
+        (_permuted_tet(MeshTet().refined(1)), ElementTetN2()),
+        (_permuted_hex(MeshHex().refined(1)), ElementHexRT1()),
+        (_permuted_hex(MeshHex().refined(1), proper=False), ElementHexRT1()),
+        (_permuted_hex(MeshHex().refined(1), proper=False), ElementHexN1()),
+        (_permuted_hex(MeshHex().refined(1), proper=False), ElementHexN2()),
+    ]
+)
+def test_conformity_with_permuted_vertices(m, e):
+    """The normal, tangential or normal-normal component is continuous, also
+    if the element vertices are not sorted or are permuted so that some of
+    the elements are inverted."""
+    assert _conformity_jump(m, e) < 1e-10
+
+
+@pytest.mark.parametrize(
+    "e,ref,mass,stiffness",
+    [
+        (ElementTriP(9), RefTri, 5e4, 2e3),
+        (ElementTetP(6), RefTet, 1e5, 1e4),
+    ]
+)
+def test_hierarchical_conditioning(e, ref, mass, stiffness):
+    """The condition numbers of the diagonally scaled mass and stiffness
+    matrices of the reference element grow slowly with the degree."""
+    X, W = get_quadrature(ref, 2 * e.maxdeg)
+    N = len(e.doflocs)
+    V = np.array([e.lbasis(X, i)[0] for i in range(N)])
+    G = np.array([e.lbasis(X, i)[1] for i in range(N)])
+    for A, bound, nullity in [((V * W) @ V.T, mass, 0),
+                              (np.einsum('aiq,biq,q->ab', G, G, W),
+                               stiffness, 1)]:
+        d = 1. / np.sqrt(np.diag(A))
+        lam = np.sort(np.linalg.eigvalsh(d[:, None] * A * d))[nullity:]
+        assert lam[-1] / lam[0] < bound

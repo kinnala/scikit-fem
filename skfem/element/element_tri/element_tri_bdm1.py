@@ -2,6 +2,7 @@ import numpy as np
 
 from ..element_hdiv import ElementHdiv
 from ...refdom import RefTri
+from ..element_transforms import edge_moments, entity_normal
 
 
 # two Gauss points used in the definition of the basis
@@ -23,9 +24,13 @@ class ElementTriBDM1(ElementHdiv):
                         [.0, s_2]])
     refdom = RefTri
 
-    def reversed_facet_dof(self, j):
-        # the facet DOFs are symmetric with respect to the facet midpoint
-        return self.facet_dofs - 1 - j, 1.
+    _transform_params = ()
+
+    def _entity_dof_matrix(self, kind, vertices, basis):
+        # the moments of the normal component
+        n = entity_normal(self.refdom, vertices)
+        return edge_moments(self, vertices, basis, self.facet_dofs,
+                            lambda phi, dphi, t: n @ phi)
 
     def lbasis(self, X, i):
         x, y = X

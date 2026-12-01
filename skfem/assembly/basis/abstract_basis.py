@@ -64,7 +64,13 @@ class AbstractBasis:
         # global degree-of-freedom location
         if not disable_doflocs:
             try:
-                doflocs = self.mapping.F(elem.doflocs.T)
+                src = elem._dof_sources(mesh)
+                if src is None:
+                    doflocs = self.mapping.F(elem.doflocs.T)
+                else:
+                    # the DOFs of reoriented entities are reordered
+                    doflocs = self.mapping.F(
+                        elem.doflocs[src].transpose(2, 1, 0))
                 self.doflocs = np.zeros((doflocs.shape[0], self.N))
 
                 # match mapped dofs and global dof numbering

@@ -51,7 +51,8 @@ class MappingIsoparametric(Mapping):
         p = self.mesh.doflocs
         t = self.mesh.dofs.element_dofs
         if tind is None:
-            out = np.zeros((t.shape[1], X.shape[1]))
+            # X.shape[-1] is the number of points also if X differs per element
+            out = np.zeros((t.shape[1], X.shape[-1]))
             for itr in range(t.shape[0]):
                 phi, _ = self.elem.lbasis(X, itr)
                 out += p[i, t[itr, :]][:, None] * phi

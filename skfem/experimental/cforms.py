@@ -69,7 +69,9 @@ Supported are :math:`H^1`, :math:`H(div)` and :math:`H(curl)` elements
 using the default transformations, and ``ElementVector``, ``ElementDG`` and
 ``ElementComposite`` of them.  Unsupported cases fall back to the Python
 implementation with a warning, e.g., facet bases, ``ElementGlobal`` and
-other elements with a custom ``gbasis``, nested ``ElementVector`` or
+other elements with a custom ``gbasis``, elements with a custom
+orientation such as ``ElementTetN2`` and ``ElementHexN2``, nested
+``ElementVector`` or
 ``ElementComposite``, complex dtype, forms branching on values (``np.where``,
 ``np.maximum``), or no C compiler as in Pyodide.
 
@@ -93,8 +95,9 @@ from skfem.assembly.basis import CellBasis
 from skfem.mapping import MappingAffine, MappingIsoparametric
 from skfem.assembly.form import BilinearForm, LinearForm
 from skfem.assembly.form.form import FormExtraParams
-from skfem.element import (DiscreteField, ElementComposite, ElementDG,
-                           ElementH1, ElementHcurl, ElementHdiv,
+from skfem.element import element_transforms
+from skfem.element import (DiscreteField, ElementComposite,
+                           ElementDG, ElementH1, ElementHcurl, ElementHdiv,
                            ElementVector)
 
 
@@ -586,32 +589,19 @@ def _describe(elem, nbfun: int):
 def _orientation(group, mapping, tind, s: int):
     """Reference function and multiplier of the function ``s`` per element.
 
-    Mirrors :meth:`~skfem.element.Element._oriented_lbasis`, which swaps the
-    DOFs of reversed facets, and ``orient`` of H(div) and H(curl) elements.
+    Mirrors :meth:`~skfem.element.Element._oriented_lbasis` if the DOF
+    transformations only permute the basis functions and change their
+    signs.
 
     """
     leaf = group.leaf
     t = mapping.mesh.t if tind is None else mapping.mesh.t[:, tind]
-    src = np.full(t.shape[1], s, dtype=np.int64)
-    mult = np.ones(t.shape[1])
-    offset = leaf.refdom.nnodes * leaf.nodal_dofs
-    if (leaf.dim == 2
-            and leaf.facet_dofs >= 2
-            and offset <= s < offset + leaf.refdom.nfacets * leaf.facet_dofs):
-        facet, j = divmod(s - offset, leaf.facet_dofs)
-        rev = leaf.reversed_facet_dof(j)
-        if rev is not None:
-            a, b = leaf.refdom.facets[facet]
-            reverse = t[a] > t[b]
-            mult = np.where(reverse, rev[1], 1.)
-            if rev[0] != j:
-                src = np.where(reverse,
-                               offset + facet * leaf.facet_dofs + rev[0], s)
-    if group.kind != 'h1':
-        mult = mult * leaf.orient(mapping, s, tind)
-        if group.kind == 'hdiv' and np.any(np.abs(mult) != 1.):
-            raise _Unsupported("Non-unit orientation in H(div)")
-    return src, mult
+    res = element_transforms.signed_permutation(leaf, t, s)
+    if res is None:
+        # e.g. the face DOFs of ElementTetN2
+        raise _Unsupported("General DOF transformation in "
+                           + type(leaf).__name__)
+    return res
 
 
 def _compress(S: ndarray, M: ndarray):
@@ -785,9 +775,9 @@ _EVAL = {
         double s = 0.;
         for (int a = 0; a < LDIM; a++)
           s += DFq[g * LDIM + a] * PHI_{G}[r][a][q];
-        {G}v[m][g] = c * s / fabs(detq);
+        {G}v[m][g] = c * s / detq;
       }}
-      {G}d[m][0] = c * DPHI_{G}[r][0][q] / fabs(detq);""",
+      {G}d[m][0] = c * DPHI_{G}[r][0][q] / detq;""",
     'hcurl': """      for (int g = 0; g < GDIM; g++) {{{{
         double s = 0.;
         for (int a = 0; a < LDIM; a++)

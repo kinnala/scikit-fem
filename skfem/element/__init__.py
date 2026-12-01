@@ -35,10 +35,12 @@ from .element_tet import (ElementTetP0, ElementTetP1, ElementTetP2,  # noqa
                           ElementTetRT1, ElementTetN1, ElementTetMini,
                           ElementTetCR, ElementTetCCR, ElementTetSkeletonP0,
                           ElementTetBubble, ElementTetMorley,
-                          ElementTetMWX3)
+                          ElementTetMWX3,
+                          ElementTetN2, ElementTetP)
 from .element_hex import (ElementHex0, ElementHex1, ElementHex2,  # noqa
                           ElementHexS2, ElementHex1DG, ElementHexRT1,
-                          ElementHexSkeleton0, ElementHexC1, ElementHexDPC)
+                          ElementHexSkeleton0, ElementHexC1, ElementHexDPC,
+                          ElementHexN1, ElementHexN2)
 from .element_line import (ElementLineP0, ElementLineP1, ElementLineP2,  # noqa
                            ElementLinePp, ElementLineHermite,
                            ElementLineMini, ElementLineP1DG,
@@ -155,6 +157,8 @@ __all__ = [
     "ElementTetP2",
     "ElementTetRT1",
     "ElementTetN1",
+    "ElementTetN2",
+    "ElementTetP",
     "ElementTetMini",
     "ElementTetCR",
     "ElementTetCCR",
@@ -168,6 +172,8 @@ __all__ = [
     "ElementHexS2",
     "ElementHex1DG",
     "ElementHexRT1",
+    "ElementHexN1",
+    "ElementHexN2",
     "ElementHexSkeleton0",
     "ElementHexDPC",
     "ElementLineP0",

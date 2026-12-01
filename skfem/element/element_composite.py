@@ -60,6 +60,19 @@ class ElementComposite(Element):
     def dim(self):
         return self.elems[0].dim
 
+    def _dof_sources(self, mesh):
+        subs = [e._dof_sources(mesh) for e in self.elems]
+        if all(sub is None for sub in subs):
+            return None
+        nbfun = len(self.doflocs)
+        index = {self._deduce_bfun(i): i for i in range(nbfun)}
+        src = np.tile(np.arange(nbfun)[:, None], (1, mesh.t.shape[1]))
+        for i in range(nbfun):
+            n, ind = self._deduce_bfun(i)
+            if subs[n] is not None:
+                src[i] = [index[(n, k)] for k in subs[n][ind]]
+        return src
+
     def _deduce_bfun(self, i: int):
         """Deduce component and basis function for i'th index."""
         counts = np.sum(np.array([e._bfun_counts()

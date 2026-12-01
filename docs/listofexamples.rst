@@ -544,25 +544,6 @@ system (hence a different definition of the Laplacian).
 See the source code of :exlink:`50` for more information.
 You can also run :wblink:`50` interactively in your browser.
 
-Example 60: Divergence-free Stokes flow
----------------------------------------
-
-This example solves the lid-driven cavity problem for the Stokes equations
-using an H(div)-conforming discontinuous Galerkin method: the velocity is
-discretized using :class:`~skfem.element.ElementTriBDM` and the pressure using
-discontinuous polynomials.  The discrete velocity is divergence-free pointwise
-and, unlike with the Taylor-Hood element, a gradient load changes only the
-pressure.
-
-.. skfem-web::
-   :height: 400
-   :caption: The magnitude of the velocity in Example 60.
-
-   from docs.examples.ex60 import visualize
-   visualize()
-
-See the source code of :exlink:`60` for more information.
-
 
 Heat transfer
 =============
@@ -653,6 +634,28 @@ See the source code of :exlink:`39`
 for more information.
 
 Electromagnetism
+================
+
+Example 46: Waveguide cutoff analysis and cavity resonances
+-----------------------------------------------------------
+
+This example solves the eigenvalue problem :math:`\nabla \times \nabla \times
+E = k^2 E` with the boundary condition :math:`E \times n = 0` using Nédélec
+elements: in two dimensions for the cutoff wavenumbers of a rectangular
+waveguide, and in three dimensions for the resonances of a cubic cavity using
+the first and second order elements for tetrahedra and hexahedra.  The
+divergence-free constraint is imposed using a Lagrange multiplier which
+removes the zero eigenvalues of the gradients.
+
+.. skfem-web::
+   :height: 400
+   :caption: The fifth eigenmode of Example 46, using second order hexahedral Nédélec element.
+
+   from docs.examples.ex46 import visualize
+   visualize()
+
+See the source code of :exlink:`46` for more information.
+You can also run :wblink:`46` interactively in your browser.
 
 
 Miscellaneous
