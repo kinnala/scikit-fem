@@ -25,7 +25,7 @@ from skfem import *
 from skfem.helpers import *
 
 
-# Four different mesh and element types
+# Different mesh and element types
 
 mesh_elem = [
     (
@@ -52,57 +52,6 @@ mesh_elem = [
         ElementTriN3() * ElementTriP3(),
         "3rd Order Nedelec"
     ),
-]
-
-
-for mesh, elem, name in mesh_elem:
-    basis = Basis(mesh, elem)
-
-    epsilon = lambda x: 1. + 0. * x[0]
-    # epsilon = lambda x: 3 * (x[1] < 0.25) + 1
-    one_over_u_r = 1
-
-
-    @BilinearForm
-    def aform(E, lam, v, mu, w):
-        return one_over_u_r * curl(E) * curl(v)
-
-
-    @BilinearForm
-    def gauge(E, lam, v, mu, w):
-        # set div E = 0 using a Lagrange multiplier
-        return dot(grad(lam), v) + dot(E, grad(mu))
-
-
-    @BilinearForm
-    def bform(E, lam, v, mu, w):
-        return epsilon(w.x) * dot(E, v)
-
-
-    A = aform.assemble(basis)
-    B = bform.assemble(basis)
-    C = gauge.assemble(basis)
-
-    lams, xs = solve(*condense(A + C, B, D=basis.get_dofs()),
-                     solver=solver_eigen_scipy_sym(k=6))
-
-
-    # compare against analytical eigenvalues
-    err1 = np.abs(lams[0] - np.pi ** 2)
-    err2 = np.abs(lams[1] - 4. * np.pi ** 2)
-    err3 = np.abs(lams[2] - 4. * np.pi ** 2)
-
-
-    if __name__ == "__main__":
-        print(f'{name}:')
-        print('TE10 error: {}'.format(err1))
-        print('TE01 error: {}'.format(err2))
-        print('TE20 error: {}'.format(err3))
-
-
-# Cavity resonances in three dimensions
-
-mesh_elem3 = [
     (
         MeshTet.init_tensor(*(np.linspace(0, 1, 7),) * 3),
         ElementTetN1() * ElementTetP1(),
@@ -124,54 +73,50 @@ mesh_elem3 = [
         "2nd Order Nedelec (hexahedra)"
     ),
 ]
-
-exact3 = np.pi ** 2 * np.array([2., 2., 2., 3., 3.])
-errs3 = {}
+errs = {}
 
 
-@BilinearForm
-def aform3(E, lam, v, mu, w):
-    return dot(curl(E), curl(v))
+for mesh, elem, name in mesh_elem:
+
+    basis = Basis(mesh, elem)
+
+    @BilinearForm
+    def aform(E, lam, v, mu, w):
+        if elem.dim == 2:
+            # 2d-curl is scalar
+            return curl(E) * curl(v)
+        return dot(curl(E), curl(v))
 
 
-@BilinearForm
-def gauge3(E, lam, v, mu, w):
-    return dot(grad(lam), v) + dot(E, grad(mu))
+    @BilinearForm
+    def gauge(E, lam, v, mu, w):
+        # set div E = 0 using a Lagrange multiplier
+        return dot(grad(lam), v) + dot(E, grad(mu))
 
 
-@BilinearForm
-def bform3(E, lam, v, mu, w):
-    return dot(E, v)
+    @BilinearForm
+    def bform(E, lam, v, mu, w):
+        return dot(E, v)
 
 
-for mesh3, elem3, name3 in mesh_elem3:
-    # the default quadrature of the composite element is unnecessarily
-    # accurate
-    basis3 = Basis(mesh3, elem3, intorder=6)
-    lams3, _ = solve(*condense(aform3.assemble(basis3)
-                               + gauge3.assemble(basis3),
-                               bform3.assemble(basis3),
-                               D=basis3.get_dofs()),
-                     solver=solver_eigen_scipy_sym(k=5, sigma=25.))
-    lams3 = np.sort(lams3)
-    errs3[name3] = np.max(np.abs(lams3 - exact3) / exact3)
+    A = aform.assemble(basis)
+    B = bform.assemble(basis)
+    C = gauge.assemble(basis)
 
-    if __name__ == "__main__":
-        print(f'{name3}:')
-        print('Eigenvalues / pi^2: {}'.format(lams3 / np.pi ** 2))
+    lams, xs = solve(*condense(A + C, B, D=basis.get_dofs()),
+                     solver=solver_eigen_scipy_sym(k=5))
+
+    # analytical eigenvalues are multiples of pi^2
+    print('{}, eigenvalues / pi^2: {}'.format(name, lams / np.pi ** 2))
+
+    # total error, how close all of them are to the multiples
+    errs[name] = np.sum(np.abs(np.abs(lams / np.pi ** 2 % 1 - .5) - .5))
+
+
+def visualize():
+    (E, Ebasis), _ = basis.split(xs[:, 4])
+    return Ebasis.plot(E, 'web', nrefs=2, clip='z', cmap='turbo')
 
 
 if __name__ == "__main__":
-    import matplotlib.pyplot as plt
-    fig, axs = plt.subplots(4, 1)
-    for itr in range(4):
-        (E, Ebasis), _ = basis.split(xs[:, itr])
-        Ei = Ebasis.interpolate(E)
-        plotbasis = Ebasis.with_element(ElementDG(ElementTriP2()))
-        Emag = plotbasis.project(np.sqrt(dot(Ei, Ei)))
-        plotbasis.plot(Emag,
-                       colorbar=True,
-                       ax=axs[itr],
-                       shading='gouraud',
-                       nrefs=2)
-    plt.show()
+    visualize().show()

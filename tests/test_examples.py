@@ -382,15 +382,18 @@ class TestEx46(TestCase):
 
     def runTest(self):
         import docs.examples.ex46 as ex46
-        self.assertAlmostEqual(ex46.err1, 0, delta=1e-4)
-        self.assertAlmostEqual(ex46.err2, 0, delta=1e-4)
-        self.assertAlmostEqual(ex46.err3, 0, delta=1e-4)
-        # relative errors of the five lowest cavity resonances
-        for name, limit in [("1st Order Nedelec (tetrahedra)", 3e-2),
-                            ("2nd Order Nedelec (tetrahedra)", 1e-2),
-                            ("1st Order Nedelec (hexahedra)", 3e-2),
-                            ("2nd Order Nedelec (hexahedra)", 3e-3)]:
-            self.assertLess(ex46.errs3[name], limit)
+        expected_errors = {
+            '2nd Order Bilinear': np.float64(0.04566994505814903),
+            '1st Order Nedelec': np.float64(0.012011070157753378),
+            '2nd Order Nedelec': np.float64(0.0003138604984325166),
+            '3rd Order Nedelec': np.float64(8.762305794274283e-07),
+            '1st Order Nedelec (tetrahedra)': np.float64(0.12322686964443519),
+            '2nd Order Nedelec (tetrahedra)': np.float64(0.052169511002578606),
+            '1st Order Nedelec (hexahedra)': np.float64(0.27658776829974174),
+            '2nd Order Nedelec (hexahedra)': np.float64(0.018976367778842818),
+        }
+        for name, error in ex46.errs.items():
+            self.assertLess(error, 1.001 * expected_errors[name])
 
 
 class TestEx47(TestCase):

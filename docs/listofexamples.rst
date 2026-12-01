@@ -647,7 +647,15 @@ the first and second order elements for tetrahedra and hexahedra.  The
 divergence-free constraint is imposed using a Lagrange multiplier which
 removes the zero eigenvalues of the gradients.
 
+.. skfem-web::
+   :height: 400
+   :caption: The fifth eigenmode of Example 46, using second order hexahedral Nédélec element.
+
+   from docs.examples.ex46 import visualize
+   visualize()
+
 See the source code of :exlink:`46` for more information.
+You can also run :wblink:`46` interactively in your browser.
 
 
 Miscellaneous
