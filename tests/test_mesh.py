@@ -9,7 +9,7 @@ from numpy.testing import assert_array_equal
 
 from skfem.mesh import (Mesh, MeshHex, MeshLine, MeshQuad, MeshTet, MeshTri,
                         MeshTet1, MeshHex1, MeshLine1DG, MeshQuad1DG, 
-                        MeshTri2, MeshQuad2, MeshTet2, MeshHex2)
+                        MeshTri2, MeshQuad2, MeshTet2, MeshHex2, MeshWedge1)
 from skfem.assembly import Basis, Functional, FacetBasis
 from skfem.element import (ElementTetP1, ElementTriP0, ElementQuad0,
                            ElementHex0, ElementTriP1)
@@ -1339,3 +1339,26 @@ def test_meshline_uniform_refine_keeps_subdomains():
                            r.elements_satisfying(lambda x: x[0] < .5))
         # element orientation is kept
         assert (r.p[0, r.t[1]] > r.p[0, r.t[0]]).all()
+
+
+@pytest.mark.parametrize("rotation", [0, 1, 2])
+def test_wedge_shared_triangular_facet(rotation):
+    mesh = MeshTri() * MeshLine(np.arange(3.))
+    cells = mesh.t.copy()
+    # Rotate the two triangular ends of an upper prism together.
+    cells[:, 2] = np.roll(cells[:, 2].reshape(2, 3), rotation, axis=1).ravel()
+    mesh = MeshWedge1(mesh.p, cells)
+
+    shared = mesh.t2f[4, 0]
+    assert shared == mesh.t2f[3, 2]
+    assert_array_equal(np.sort(mesh.f2t[:, shared]), [0, 2])
+    assert shared not in mesh.boundary_facets()
+    assert len(mesh.boundary_facets()) == 12
+
+    # The two quadrilaterals shared between neighboring prisms remain interior.
+    quad_facets = np.unique(mesh.t2f[:3])
+    assert np.count_nonzero(mesh.f2t[1, quad_facets] != -1) == 2
+    if rotation == 0:
+        facets, t2f = mesh.build_entities(cells, mesh.refdom.facets)
+        assert_array_equal(mesh.facets, facets)
+        assert_array_equal(mesh.t2f, t2f)

@@ -34,6 +34,25 @@ class MeshWedge1(Mesh3D):
     )
     elem: Type[Element] = ElementWedge1
 
+    def _init_facets(self):
+        super()._init_facets()
+        # The triangular ends are padded to four entries with a local
+        # vertex that need not be the same on the other side of a facet.
+        triangles = np.hstack((self.t[:3], self.t[3:]))
+        _, first, inverse = np.unique(
+            np.sort(triangles, axis=0), axis=1,
+            return_index=True, return_inverse=True,
+        )
+        ends = self._t2f[3:].ravel()
+        representatives = ends[first[inverse.ravel()]]
+        if np.array_equal(ends, representatives):
+            return
+        numbering = np.arange(self._facets.shape[1])
+        numbering[ends] = representatives
+        keep, new = np.unique(numbering, return_inverse=True)
+        self._facets = np.ascontiguousarray(self._facets[:, keep])
+        self._t2f = new[self._t2f]
+
     def to_meshtet(self):
 
         t = np.hstack((
