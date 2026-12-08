@@ -24,6 +24,8 @@ from skfem.helpers import dot, grad
 from skfem.utils import enforce
 from skfem.io.meshio import to_meshio, from_meshio
 from skfem.models.poisson import laplace
+from skfem.quadrature import get_quadrature
+from skfem.refdom import RefTri
 
 
 MESH_PATH = Path(__file__).parents[1] / 'docs' / 'examples' / 'meshes'
@@ -831,3 +833,91 @@ def test_curved_boundary_normal_projection():
                 for c, (shape,) in zip(coefficients, basis.basis))
     x, y = basis.global_coordinates()
     assert_allclose(value, x*x + 2.*x*y + 3.*y*y, rtol=1e-12, atol=1e-12)
+
+
+def _twisted_wedge_mesh(eps, seed=1):
+    m = MeshTri().refined(2) * MeshLine1(np.linspace(0, 1, 5)[None, :])
+    t = m.t.copy()
+    # mix the local vertex orderings of neighbouring wedges
+    n = m.nelements // 2
+    t[:, n:] = t[[1, 2, 0, 4, 5, 3]][:, n:]
+    rng = np.random.default_rng(seed)
+    return MeshWedge1(m.p + eps * rng.standard_normal(m.p.shape), t)
+
+
+@pytest.mark.parametrize("eps", [0., .01, .04])
+def test_wedge_facet_basis_divergence_theorem(eps):
+    m = _twisted_wedge_mesh(eps)
+    e = ElementWedge1()
+    fbasis = FacetBasis(m, e)
+    basis = CellBasis(m, e, intorder=6)
+
+    vol = Functional(lambda w: 1. + 0. * w.x[0]).assemble(basis)
+    assert_almost_equal(
+        Functional(lambda w: dot(w.x, w.n)).assemble(fbasis),
+        3. * vol,
+    )
+
+    y = basis.project(lambda x: np.sin(x[0]) * x[2] ** 2 + x[1])
+    assert_almost_equal(
+        Functional(lambda w: w.y * w.n[2]).assemble(
+            fbasis, y=fbasis.interpolate(y)),
+        Functional(lambda w: grad(w.y)[2]).assemble(
+            basis, y=basis.interpolate(y)),
+    )
+
+
+def test_wedge_interior_facet_basis():
+    m = _twisted_wedge_mesh(.04)
+    e = ElementWedge1()
+    fb = [InteriorFacetBasis(m, e, side=i) for i in [0, 1]]
+    assert_allclose(fb[0].global_coordinates().value,
+                    fb[1].global_coordinates().value)
+    assert_allclose(fb[0].normals.value, fb[1].normals.value)
+    assert_allclose(fb[0].dx, fb[1].dx)
+
+    # a continuous function has no jump
+    y = CellBasis(m, e).project(lambda x: np.cos(x[0]) + x[1] * x[2])
+    assert_almost_equal(
+        Functional(lambda w: (w.y0 - w.y1) ** 2).assemble(
+            fb[0], y0=fb[0].interpolate(y), y1=fb[1].interpolate(y)),
+        0.,
+    )
+    # penalty terms remain finite
+    assert np.isfinite(Functional(lambda w: 1. / w.h).assemble(fb[0]))
+
+
+def test_wedge_facet_basis_robin():
+    m = MeshTri().refined(2) * MeshLine1(np.linspace(0, 1, 4)[None, :])
+    basis = CellBasis(m, ElementWedge1())
+    fbasis = FacetBasis(m, ElementWedge1())
+    A = (laplace.assemble(basis)
+         + BilinearForm(lambda u, v, w: u * v).assemble(fbasis))
+    f = LinearForm(lambda v, w: (w.x[0] + w.n[0]) * v).assemble(fbasis)
+    assert_allclose(solve(A, f), m.p[0], atol=1e-12)
+
+    # facet subset, with_element and project
+    top = FacetBasis(m, ElementWedge1(),
+                     facets=m.facets_satisfying(lambda x: x[2] == 1))
+    assert_almost_equal(
+        Functional(lambda w: 1. + 0. * w.x[0]).assemble(top), 1.)
+    vtop = top.with_element(ElementVector(ElementWedge1()))
+    assert_almost_equal(
+        Functional(lambda w: w.n[2]).assemble(vtop), 1.)
+    d = top.get_dofs(facets=top.find).flatten()
+    assert_allclose(top.project(lambda x: x[0] + x[1])[d],
+                    (m.p[0] + m.p[1])[d], atol=1e-12)
+
+
+def test_wedge_facet_basis_quadrature():
+    m = MeshTri().refined(2) * MeshLine1(np.linspace(0, 1, 4)[None, :])
+    e = ElementWedge1()
+    tri_rule = get_quadrature(RefTri, 4)
+    fb = FacetBasis(m, e, quadrature=tri_rule)
+    # a custom triangle rule gives the same basis as the default
+    assert_allclose(fb.dx, FacetBasis(m, e).dx)
+    # the triangle rule is kept so that rebuilding does not split it again
+    assert fb.quadrature is tri_rule
+    fv = fb.with_element(ElementVector(e))
+    assert fv.X.shape == fb.X.shape
+    assert_allclose(fv.dx, fb.dx)
