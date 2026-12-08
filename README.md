@@ -204,7 +204,9 @@ M. Juntunen](https://au.mathworks.com/matlabcentral/fileexchange/36108-hjfem_lit
 
 ## Contributing
 
-We are happy to welcome any contributions to the library.
+For now, we ask you to open an issue
+at GitHub for a discussion before
+presenting any pull requests.
 *By contributing code to scikit-fem, you are agreeing to release it under BSD-3-Clause, see LICENSE.md.*
 
 ## Changelog
