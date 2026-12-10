@@ -73,7 +73,7 @@ class FacetBasis(AbstractBasis):
                     intorder if intorder is not None else 2 * elem.maxdeg
                 )
             self._mixed_facet_quadrature = quadrature
-            quadrature = _split_square_quadrature(*quadrature)
+            quadrature = _mixed_split_quadrature(*quadrature)
 
         super(FacetBasis, self).__init__(
             mesh,
@@ -244,7 +244,7 @@ class FacetBasis(AbstractBasis):
 # mixed tri and quad mesh helpers
 
 
-def _split_square_quadrature(X, W):
+def _mixed_split_quadrature(X, W):
     """Triangle rule repeated on both halves of the unit square."""
     return (np.hstack((np.array([X[0] + X[1], X[1]]),
                        np.array([X[0], X[0] + X[1]]))),
