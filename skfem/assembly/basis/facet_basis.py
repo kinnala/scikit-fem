@@ -64,6 +64,7 @@ class FacetBasis(AbstractBasis):
                                        type(elem).__name__))
         logger.info("Initializing {}".format(typestr))
 
+        # workaround for wedge mesh
         mixed = mesh.refdom is RefWedge
         if mixed:
             # triangle rule gets duplicated for quads
@@ -134,7 +135,7 @@ class FacetBasis(AbstractBasis):
         logger.info("Initializing finished.")
 
     def _init_mixed(self):
-        """Initialize for meshes with mixed tri and quad facets."""
+        """Initialize for meshes with mixed triangle and quad facets."""
 
         Y, T = _mixed_facet_points(self.mesh, self.X, self.find, self.tind)
         DF = self.mapping.DF(Y, tind=self.tind)
@@ -241,7 +242,7 @@ class FacetBasis(AbstractBasis):
         return solve(*condense(M, f, I=self.get_dofs(facets=self.find)))
 
 
-# mixed tri and quad mesh helpers
+# helpers for meshes with mixed triangle and quad facets
 
 
 def _mixed_split_quadrature(X, W):
