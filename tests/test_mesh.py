@@ -9,7 +9,7 @@ from numpy.testing import assert_array_equal
 
 from skfem.mesh import (Mesh, MeshHex, MeshLine, MeshQuad, MeshTet, MeshTri,
                         MeshTet1, MeshHex1, MeshLine1DG, MeshQuad1DG, 
-                        MeshTri2, MeshQuad2, MeshTet2, MeshHex2)
+                        MeshTri2, MeshQuad2, MeshTet2, MeshHex2, MeshWedge1)
 from skfem.assembly import Basis, Functional, FacetBasis
 from skfem.element import (ElementTetP1, ElementTriP0, ElementQuad0,
                            ElementHex0, ElementTriP1)
@@ -1339,3 +1339,16 @@ def test_meshline_uniform_refine_keeps_subdomains():
                            r.elements_satisfying(lambda x: x[0] < .5))
         # element orientation is kept
         assert (r.p[0, r.t[1]] > r.p[0, r.t[0]]).all()
+
+
+@pytest.mark.parametrize("rotation", [0, 1, 2])
+def test_wedge_shared_triangular_facet(rotation):
+    m = MeshTri() * MeshLine(np.arange(3.))
+    t = m.t.copy()
+    # rotate the local vertex ordering of the upper layer
+    n = m.nelements // 2
+    t[:, n:] = t[np.roll([0, 1, 2], rotation).tolist()
+                 + np.roll([3, 4, 5], rotation).tolist()][:, n:]
+    m2 = MeshWedge1(m.p, t)
+    assert len(m2.boundary_facets()) == len(m.boundary_facets())
+    assert m2.nfacets == m.nfacets

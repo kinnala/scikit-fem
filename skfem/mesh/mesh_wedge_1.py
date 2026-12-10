@@ -34,6 +34,22 @@ class MeshWedge1(Mesh3D):
     )
     elem: Type[Element] = ElementWedge1
 
+    def _init_facets(self):
+        # Triangular end facets are padded to four indices.  Pad with the
+        # smallest vertex so that the sorted key is the same in both
+        # elements sharing the facet, whatever their local orderings.
+        t = np.vstack((self.t,
+                       self.t[:3].min(axis=0),
+                       self.t[3:].min(axis=0)))
+        self._facets, self._t2f = self.build_entities(
+            t,
+            [[0, 1, 4, 3],
+             [1, 2, 5, 4],
+             [0, 2, 5, 3],
+             [0, 1, 2, 6],
+             [3, 4, 5, 7]],
+        )
+
     def to_meshtet(self):
 
         t = np.hstack((

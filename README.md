@@ -218,6 +218,7 @@ with respect to documented and/or tested features.
 ### Unreleased
 
 - Added: Support for Python 3.15.
+- Added: `FacetBasis` and `InteriorFacetBasis` support for wedge meshes (`MeshWedge1`)
 - Added: The library is now tested against Pyodide (a port of CPython to WebAssembly)
 - Added: `Mesh.save_npy/load_npy` with better performance for larger meshes (in comparison to `Mesh.save/load`)
 - Added: `Basis.interpolate_multiple` for a simultaneous interpolation of multiple solution vectors

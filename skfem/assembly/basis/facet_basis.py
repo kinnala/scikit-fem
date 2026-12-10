@@ -7,6 +7,8 @@ from skfem.element import DiscreteField, Element
 from skfem.mapping import Mapping
 from skfem.generic_utils import OrientedBoundary, Removed
 from skfem.mesh import Mesh
+from skfem.quadrature import get_quadrature
+from skfem.refdom import RefTri, RefWedge
 
 from .abstract_basis import AbstractBasis
 from ..dofs import Dofs
@@ -17,6 +19,8 @@ logger = logging.getLogger(__name__)
 
 class FacetBasis(AbstractBasis):
     """For integrating over facets of the mesh.  Usually over the boundary."""
+
+    _mixed_facet_quadrature: Optional[Tuple[ndarray, ndarray]] = None
 
     def __init__(self,
                  mesh: Mesh,
@@ -59,6 +63,19 @@ class FacetBasis(AbstractBasis):
                                        type(mesh).__name__,
                                        type(elem).__name__))
         logger.info("Initializing {}".format(typestr))
+
+        # workaround for wedge mesh
+        mixed = mesh.refdom is RefWedge
+        if mixed:
+            # triangle rule gets duplicated for quads
+            if quadrature is None:
+                quadrature = get_quadrature(
+                    RefTri,
+                    intorder if intorder is not None else 2 * elem.maxdeg
+                )
+            self._mixed_facet_quadrature = quadrature
+            quadrature = _mixed_split_quadrature(*quadrature)
+
         super(FacetBasis, self).__init__(
             mesh,
             elem,
@@ -88,6 +105,11 @@ class FacetBasis(AbstractBasis):
         if len(self.find) == 0:
             logger.warning("Initializing {} with no facets.".format(typestr))
 
+        if mixed:
+            self._init_mixed()
+            logger.info("Initializing finished.")
+            return
+
         # boundary refdom to global facet
         x = self.mapping.G(self.X, find=self.find)
         # global facet to refdom facet
@@ -111,6 +133,47 @@ class FacetBasis(AbstractBasis):
         self.dx = (np.abs(self.mapping.detDG(self.X, find=self.find))
                    * np.broadcast_to(self.W, (self.nelems, self.W.shape[-1])))
         logger.info("Initializing finished.")
+
+    def _init_mixed(self):
+        """Initialize for meshes with mixed triangle and quad facets."""
+
+        Y, T = _mixed_facet_points(self.mesh, self.X, self.find, self.tind)
+        DF = self.mapping.DF(Y, tind=self.tind)
+        jac = np.linalg.norm(np.cross(np.einsum('ijkl,jk->ikl', DF, T[0]),
+                                      np.einsum('ijkl,jk->ikl', DF, T[1]),
+                                      axis=0),
+                             axis=0)
+
+        # triangular facets use only the lower half of the unit square
+        tri = _mixed_local_facets(self.mesh, self.find, self.tind)[1] == 3
+        mask = np.ones_like(jac)
+        mask[tri] = ((self.X[0] > self.X[1])
+                     + .5 * (self.X[0] == self.X[1]))
+        self.nelems = len(self.find)
+        self.dx = jac * mask * self.W
+        self._global_coordinates = DiscreteField(
+            self.mapping.F(Y, tind=self.tind)
+        )
+        self._mesh_parameters = DiscreteField(np.sqrt(jac))
+        Y0 = (Y if np.array_equal(self.tind_normals, self.tind)
+              else _mixed_facet_points(self.mesh, self.X, self.find,
+                                       self.tind_normals)[0])
+        self.normals = DiscreteField(
+            value=self.mapping.normals(Y0,
+                                       self.tind_normals,
+                                       self.find,
+                                       self.mesh.t2f)
+        )
+        self.basis = [self.elem.gbasis(self.mapping, Y, j, tind=self.tind)
+                      for j in range(self.Nbfun)]
+
+    @property
+    def quadrature(self):
+        if self._mixed_facet_quadrature is not None:
+            # for mixed meshes
+            # return triangle quadrature only
+            return self._mixed_facet_quadrature
+        return self.X, self.W
 
     def default_parameters(self):
         """Return default parameters for `~skfem.assembly.asm`."""
@@ -177,3 +240,54 @@ class FacetBasis(AbstractBasis):
         if facets is not None:
             return solve(*condense(M, f, I=self.get_dofs(facets=facets)))
         return solve(*condense(M, f, I=self.get_dofs(facets=self.find)))
+
+
+# helpers for meshes with mixed triangle and quad facets
+
+
+def _mixed_split_quadrature(X, W):
+    """Triangle rule repeated on both halves of the unit square."""
+    return (np.hstack((np.array([X[0] + X[1], X[1]]),
+                       np.array([X[0], X[0] + X[1]]))),
+            np.concatenate((W, W)))
+
+
+def _mixed_local_facets(mesh, find, tind):
+    """Local vertices of the facets in cyclic order, and their number."""
+    lf = np.argmax(mesh.t2f[:, tind] == find, axis=0)
+    loc = np.array([list(dict.fromkeys(f)) + [-1] * (4 - len(set(f)))
+                    for f in mesh.refdom.facets])[lf].T
+    return loc, (loc >= 0).sum(axis=0)
+
+
+def _mixed_facet_points(mesh, X, find, tind):
+    """Map points on the unit square to the facets of the reference element.
+
+    The facet vertices are ordered starting from the smallest global vertex
+    index, towards its smaller neighbour, so that both elements sharing a
+    facet get the same physical points.
+
+    """
+    loc, nv = _mixed_local_facets(mesh, find, tind)
+    cols = np.arange(len(find))
+    glob = np.where(loc >= 0,
+                    mesh.t[np.maximum(loc, 0), tind],
+                    np.iinfo(mesh.t.dtype).max)
+    start = np.argmin(glob, axis=0)
+    after = glob[(start + 1) % nv, cols]
+    before = glob[(start - 1) % nv, cols]
+    step = np.where(after < before, 1, -1)
+    R = np.array([mesh.refdom.p[:, loc[(start + step * k) % nv, cols]]
+                  for k in range(4)])  # (vertex, dim, facet)
+    tri = nv == 3
+    # quadrilaterals: (x, y) -> R0 + x (R1 - R0) + y (R3 - R0)
+    # triangles: (x, y) -> R0 + x (R1 - R0) + y (R2 - R1) for x >= y, and
+    # points above the diagonal are reflected below it (zero weight)
+    T = np.array([R[1] - R[0],
+                  np.where(tri, R[2] - R[1], R[3] - R[0])])
+    x = np.where(tri[:, None], np.maximum(X[0], X[1]), X[0])
+    y = np.where(tri[:, None], np.minimum(X[0], X[1]), X[1])
+    Y = (R[0][:, :, None]
+         + T[0][:, :, None] * x[None]
+         + T[1][:, :, None] * y[None])
+    return Y, T
