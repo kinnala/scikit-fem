@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 class FacetBasis(AbstractBasis):
     """For integrating over facets of the mesh.  Usually over the boundary."""
 
-    _tri_facet_quadrature: Optional[Tuple[ndarray, ndarray]] = None
+    _mixed_facet_quadrature: Optional[Tuple[ndarray, ndarray]] = None
 
     def __init__(self,
                  mesh: Mesh,
@@ -72,7 +72,7 @@ class FacetBasis(AbstractBasis):
                     RefTri,
                     intorder if intorder is not None else 2 * elem.maxdeg
                 )
-            self._tri_facet_quadrature = quadrature
+            self._mixed_facet_quadrature = quadrature
             quadrature = _split_square_quadrature(*quadrature)
 
         super(FacetBasis, self).__init__(
@@ -168,10 +168,10 @@ class FacetBasis(AbstractBasis):
 
     @property
     def quadrature(self):
-        if self._tri_facet_quadrature is not None:
+        if self._mixed_facet_quadrature is not None:
             # for mixed meshes
             # return triangle quadrature only
-            return self._tri_facet_quadrature
+            return self._mixed_facet_quadrature
         return self.X, self.W
 
     def default_parameters(self):
