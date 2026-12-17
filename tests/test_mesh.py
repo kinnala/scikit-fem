@@ -1303,6 +1303,7 @@ def test_adaptive_tet_keeps_subdomains():
         (MeshHex().refined(1), None),
         (MeshQuad().refined(1), None),
         (MeshTet2.from_mesh(MeshTet().refined(1)), None),
+        (MeshLine().refined(2), np.arange(2)),
     ]
 )
 def test_refined_skip_tags(m, marked, caplog):
@@ -1339,3 +1340,25 @@ def test_meshline_uniform_refine_keeps_subdomains():
                            r.elements_satisfying(lambda x: x[0] < .5))
         # element orientation is kept
         assert (r.p[0, r.t[1]] > r.p[0, r.t[0]]).all()
+
+
+def test_meshline_adaptive_refine_keeps_subdomains():
+    sdef = {
+        'a': lambda x: x[0] < .5,
+        'b': lambda x: x[0] > .5,
+    }
+    m = MeshLine(np.linspace(0, 1, 5)).with_subdomains(sdef)
+    for marked in (
+        [],
+        [2, 0, 2],
+        np.array([True, False, True, False, False, True]),
+        lambda mesh: mesh.elements_satisfying(lambda x: x[0] < .6),
+        lambda mesh: np.arange(mesh.nelements),
+    ):
+        ix = marked(m) if callable(marked) else marked
+        m = m.refined(ix)
+        for name, cond in sdef.items():
+            assert_array_equal(m.subdomains[name],
+                               m.elements_satisfying(cond))
+        # element orientation is kept
+        assert (m.p[0, m.t[1]] > m.p[0, m.t[0]]).all()

@@ -58,19 +58,34 @@ class MeshLine1(MeshSimplex, Mesh):
     def _adaptive(self, marked):
         p, t = self.doflocs, self.t
 
-        mid = range(len(marked)) + np.max(t) + 1
+        marked = np.asarray(marked)
+        if marked.dtype == np.bool_:
+            marked = np.nonzero(marked)[0]
+        else:
+            marked = np.unique(marked.astype(np.intp))
+        mid = p.shape[1] + np.arange(len(marked), dtype=t.dtype)
         nonmarked = np.setdiff1d(np.arange(t.shape[1]), marked)
         newp = np.hstack((p, p[:, t[:, marked]].mean(1)))
-        newt = np.vstack((t[0, marked], mid))
-        newt = np.hstack((t[:, nonmarked],
-                          newt,
-                          np.vstack((mid, t[1, marked]))))
+        newt = np.hstack((
+            t[:, nonmarked],
+            np.vstack((t[0, marked], mid)),
+            np.vstack((mid, t[1, marked])),
+        ))
+
+        if self._subdomains:
+            parent_t = np.concatenate((nonmarked, marked, marked))
+            subdomains = {
+                name: np.nonzero(np.isin(parent_t, ixs))[0].astype(np.int32)
+                for name, ixs in self._subdomains.items()
+            }
+        else:
+            subdomains = None
 
         return replace(
             self,
             doflocs=newp,
             t=newt,
-            _subdomains=None,
+            _subdomains=subdomains,
         )
 
     def params(self) -> ndarray:
