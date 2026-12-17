@@ -66,8 +66,39 @@ def _sparse(*ds):
     return all(isinstance(d, BlockArray) for d in ds if d is not None)
 
 
-def _dense(d):
-    return np.asarray(d) if isinstance(d, BlockArray) else d
+def _expand_sym(d):
+    """Expand an upper-triangular symmetric BlockArray to full form."""
+    if not isinstance(d, BlockArray):
+        return d
+    blocks = dict(d.blocks)
+    for k, b in d.blocks.items():
+        if k[0] != k[1]:
+            blocks[(k[1], k[0]) + k[2:]] = b
+    return BlockArray(d.shape, d.r, blocks, d.dtype)
+
+
+def _fold_sym(d):
+    """Fold ``d[a, b] + d[b, a]`` into upper-triangular form (``a <= b``)."""
+    if isinstance(d, BlockArray):
+        blocks = {}
+        for k, b in d.blocks.items():
+            if k[0] == k[1]:
+                key, val = k, b + b
+            elif k[0] < k[1]:
+                key, val = k, b
+            else:
+                key, val = (k[1], k[0]) + k[2:], b
+            blocks[key] = blocks[key] + val if key in blocks else val
+        return BlockArray(d.shape, d.r, blocks, d.dtype)
+    return d + np.swapaxes(d, 0, 1)
+
+
+def _dense(d, sym=False):
+    if isinstance(d, BlockArray):
+        if sym:
+            d = _expand_sym(d)
+        return np.asarray(d)
+    return d
 
 
 def _sp_new(lead, cshape, trailing, blocks, dtype=np.float64):
@@ -114,12 +145,12 @@ def _sp_bcast(d, nlead, cshape, trailing=None):
     return _sp_new(lead, cshape, trailing, blocks, d.dtype)
 
 
-def _sp_normalize(d, nlead, ndim):
+def _sp_normalize(d, nlead, ndim, sym=False):
     """Make all but the trailing two axes sparse, or else densify."""
     if not isinstance(d, BlockArray):
         return d
     if ndim < 2 or d.ndim != nlead + ndim:
-        return np.asarray(d)
+        return _dense(d, sym=sym)
     return d.promote(nlead + ndim - 2)
 
 
@@ -146,7 +177,7 @@ def _full(d, nlead, shape):
                            + np.broadcast_shapes(d.shape[nlead:], shape))
 
 
-def _scale(c, d, nlead, ndim):
+def _scale(c, d, nlead, ndim, sym=False):
     if d is None:
         return None
     if isinstance(d, BlockArray):
@@ -158,7 +189,7 @@ def _scale(c, d, nlead, ndim):
                               np.result_type(c, d.dtype))
         ndim = max(ndim, c.ndim)
         if ndim < 2:
-            return c * np.asarray(_pad(d, nlead, ndim))
+            return c * _dense(_pad(d, nlead, ndim), sym=sym)
         d = _sp_pad(d, nlead, ndim)
         c = c.reshape((1,) * (ndim - c.ndim) + c.shape)
         d = _sp_bcast(d,
@@ -174,7 +205,7 @@ def _scale(c, d, nlead, ndim):
     return c * _pad(d, nlead, ndim)
 
 
-def _add(nlead, ndim, *ds):
+def _add(nlead, ndim, *ds, sym=False):
     ds = [d for d in ds if d is not None]
     if len(ds) == 0:
         return None
@@ -193,15 +224,31 @@ def _add(nlead, ndim, *ds):
                        np.result_type(*(d.dtype for d in ds)))
     out = None
     for d in ds:
-        d = _pad(_dense(d), nlead, ndim)
+        d = _pad(_dense(d, sym=sym), nlead, ndim)
         out = d if out is None else out + d
     return out
 
 
-def _outer(da, db, ndim):
+def _outer(da, db, ndim, sym=False):
     if da is None or db is None:
         return None
     if _sparse(da, db) and ndim >= 2:
+        if sym and da is db:
+            da = _sp_pad(da, 1, ndim)
+            bycomp = defaultdict(list)
+            for k, b in da.blocks.items():
+                bycomp[k[1:]].append((k[0], b))
+            blocks = {}
+            for comp, items in bycomp.items():
+                for i, (a, ba) in enumerate(items):
+                    for b, bb in items[i:]:
+                        key = (a, b) + comp if a <= b else (b, a) + comp
+                        blocks[key] = ba * bb
+            return _sp_new((da.shape[0], da.shape[0]),
+                           da.shape[1:da.r],
+                           da.shape[da.r:],
+                           blocks,
+                           da.dtype)
         da, db = _sp_pad(da, 1, ndim), _sp_pad(db, 1, ndim)
         cshape = np.broadcast_shapes(da.shape[1:da.r], db.shape[1:db.r])
         da, db = _sp_bcast(da, 1, cshape), _sp_bcast(db, 1, cshape)
@@ -223,9 +270,54 @@ def _outer(da, db, ndim):
     return da[:, None] * db[None, :]
 
 
+def _outer_sym(da, db, ndim):
+    """Upper triangle (``a <= b``) of ``da ⊗ db + db ⊗ da``."""
+    if da is None or db is None:
+        return None
+    if _sparse(da, db) and ndim >= 2:
+        da, db = _sp_pad(da, 1, ndim), _sp_pad(db, 1, ndim)
+        cshape = np.broadcast_shapes(da.shape[1:da.r], db.shape[1:db.r])
+        da, db = _sp_bcast(da, 1, cshape), _sp_bcast(db, 1, cshape)
+        bycomp = defaultdict(list)
+        for k, b in da.blocks.items():
+            bycomp[k[1:]].append((k[0], b))
+        blocks = {}
+        for k, bb in db.blocks.items():
+            b_idx, comp = k[0], k[1:]
+            for a_idx, ba in bycomp.get(comp, ()):
+                key = ((a_idx, b_idx) + comp if a_idx <= b_idx
+                       else (b_idx, a_idx) + comp)
+                p = ba * bb
+                if a_idx == b_idx:
+                    p = p + p
+                blocks[key] = blocks[key] + p if key in blocks else p
+        return _sp_new((da.shape[0], db.shape[0]),
+                       cshape,
+                       np.broadcast_shapes(da.shape[da.r:], db.shape[db.r:]),
+                       blocks,
+                       np.result_type(da.dtype, db.dtype))
+    da = _pad(_dense(da), 1, ndim)
+    db = _pad(_dense(db), 1, ndim)
+    p = da[:, None] * db[None, :]
+    return p + np.swapaxes(p, 0, 1)
+
+
 def _sym(*xs):
     """True if the seed groups A and B coincide for all operands."""
     return all(x.gb is x.ga for x in xs if isinstance(x, Dual))
+
+
+def _hab_for(x, sym):
+    """Return ``x``'s Hessian in upper-triangular (if ``sym``) or full form."""
+    if not sym:
+        return x.hab
+    if x._sym_hab or not isinstance(x._hab, BlockArray):
+        return x._hab
+    return BlockArray(x._hab.shape,
+                      x._hab.r,
+                      {k: b for k, b in x._hab.blocks.items()
+                       if k[0] <= k[1]},
+                      x._hab.dtype)
 
 
 class Dual:
@@ -237,17 +329,24 @@ class Dual:
 
     """
 
-    def __init__(self, val, ga=None, gb=None, hab=None, **attrs):
+    def __init__(self, val, ga=None, gb=None, hab=None, _sym_hab=False,
+                 **attrs):
         self.val = val
         self.ga = ga
         self.gb = gb
-        self.hab = hab
+        self._hab = hab
+        self._sym_hab = _sym_hab and isinstance(hab, BlockArray)
         for attr in FIELD_ATTRS:
             setattr(self, attr, attrs.get(attr, None))
 
     @property
+    def hab(self):
+        return _expand_sym(self._hab) if self._sym_hab else self._hab
+
+    @property
     def value(self):
-        return Dual(self.val, self.ga, self.gb, self.hab)
+        return Dual(self.val, self.ga, self.gb, self._hab,
+                    _sym_hab=self._sym_hab)
 
     @property
     def shape(self):
@@ -328,6 +427,12 @@ class Dual:
     def __ge__(self, other):
         return self.val >= _val(other)
 
+    def __eq__(self, other):
+        return self.val == _val(other)
+
+    def __ne__(self, other):
+        return self.val != _val(other)
+
     def __getitem__(self, idx):
         if not isinstance(idx, tuple):
             idx = (idx,)
@@ -335,7 +440,7 @@ class Dual:
             raise TypeError("Cannot index using Dual.")
         shape = self.val.shape
 
-        def take(d, nlead):
+        def take(d, nlead, sym=False):
             if d is None:
                 return None
             d = _full(d, nlead, shape)
@@ -347,23 +452,36 @@ class Dual:
                 head = idx[:ints]
                 if (len(head) <= len(shape) - 2
                         and all(isinstance(i, (int, np.integer))
+                                or i == slice(None)
                                 for i in head)):
-                    head = tuple(int(i) % n for i, n in zip(head, shape))
-                    m = len(head)
-                    return BlockArray(d.shape[:nlead] + d.shape[nlead + m:],
-                                      d.r - m,
-                                      {k[:nlead] + k[nlead + m:]: b
-                                       for k, b in d.blocks.items()
-                                       if k[nlead:nlead + m] == head},
+                    fixed = [(j, int(i) % shape[j])
+                             for j, i in enumerate(head)
+                             if isinstance(i, (int, np.integer))]
+                    drop = {j for j, _ in fixed}
+                    newshape = (d.shape[:nlead]
+                                + tuple(s for j, s in enumerate(d.shape[nlead:])
+                                        if j not in drop))
+                    blocks = {
+                        k[:nlead] + tuple(c for j, c in enumerate(k[nlead:])
+                                          if j not in drop): b
+                        for k, b in d.blocks.items()
+                        if all(k[nlead + j] == i for j, i in fixed)
+                    }
+                    return BlockArray(newshape,
+                                      d.r - len(fixed),
+                                      blocks,
                                       d.dtype)
-                d = np.asarray(d)
+                d = _dense(d, sym=sym)
             return d[(slice(None),) * nlead + idx]
 
         ga = take(self.ga, 1)
+        sym = self.gb is self.ga
+        hab = take(self._hab, 2, sym=self._sym_hab)
         return Dual(self.val[idx],
                     ga,
-                    ga if self.gb is self.ga else take(self.gb, 1),
-                    take(self.hab, 2))
+                    ga if sym else take(self.gb, 1),
+                    hab,
+                    _sym_hab=self._sym_hab)
 
     @property
     def T(self):
@@ -398,25 +516,32 @@ def lincomb(*terms):
     val = sum(c * _val(x) for c, x in terms)
     ndim = np.ndim(val)
     duals = [(c, x) for c, x in terms if isinstance(x, Dual)]
+    sym = _sym(*(x for _, x in duals))
     ga = _add(1, ndim, *(_scale(c, x.ga, 1, ndim) for c, x in duals))
-    if _sym(*(x for _, x in duals)):
+    if sym:
         gb = ga
     else:
         gb = _add(1, ndim, *(_scale(c, x.gb, 1, ndim) for c, x in duals))
-    hab = _add(2, ndim, *(_scale(c, x.hab, 2, ndim) for c, x in duals))
-    return Dual(np.asarray(val), ga, gb, hab)
+    hab = _add(2, ndim,
+               *(_scale(c, _hab_for(x, sym), 2, ndim, sym=sym)
+                 for c, x in duals),
+               sym=sym)
+    return Dual(np.asarray(val), ga, gb, hab, _sym_hab=sym)
 
 
 def unary(x, f0, f1, f2=None):
     """Chain rule for ``f(x)`` given ``f(x)``, ``f'(x)`` and ``f''(x)``."""
     ndim = np.ndim(f0)
+    sym = x.gb is x.ga
     ga = _scale(f1, x.ga, 1, ndim)
-    gb = ga if x.gb is x.ga else _scale(f1, x.gb, 1, ndim)
-    hab = _scale(f1, x.hab, 2, ndim)
+    gb = ga if sym else _scale(f1, x.gb, 1, ndim)
+    hab = _scale(f1, _hab_for(x, sym), 2, ndim, sym=sym)
     if f2 is not None:
-        hab = _add(2, ndim, hab, _scale(f2, _outer(x.ga, x.gb, ndim),
-                                        2, ndim))
-    return Dual(np.asarray(f0), ga, gb, hab)
+        hab = _add(2, ndim, hab,
+                   _scale(f2, _outer(x.ga, x.gb, ndim, sym=sym),
+                          2, ndim, sym=sym),
+                   sym=sym)
+    return Dual(np.asarray(f0), ga, gb, hab, _sym_hab=sym)
 
 
 def add(x, y):
@@ -434,19 +559,25 @@ def multiply(x, y):
         return lincomb((_const(y), x))
     val = x.val * y.val
     ndim = val.ndim
+    sym = _sym(x, y)
     ga = _add(1, ndim, _scale(y.val, x.ga, 1, ndim),
               _scale(x.val, y.ga, 1, ndim))
-    if _sym(x, y):
+    if sym:
         gb = ga
+        hab = _add(2, ndim,
+                   _scale(y.val, _hab_for(x, True), 2, ndim, sym=True),
+                   _scale(x.val, _hab_for(y, True), 2, ndim, sym=True),
+                   _outer_sym(x.ga, y.ga, ndim),
+                   sym=True)
     else:
         gb = _add(1, ndim, _scale(y.val, x.gb, 1, ndim),
                   _scale(x.val, y.gb, 1, ndim))
-    hab = _add(2, ndim,
-               _scale(y.val, x.hab, 2, ndim),
-               _scale(x.val, y.hab, 2, ndim),
-               _outer(x.ga, y.gb, ndim),
-               _outer(y.ga, x.gb, ndim))
-    return Dual(val, ga, gb, hab)
+        hab = _add(2, ndim,
+                   _scale(y.val, x.hab, 2, ndim),
+                   _scale(x.val, y.hab, 2, ndim),
+                   _outer(x.ga, y.gb, ndim),
+                   _outer(y.ga, x.gb, ndim))
+    return Dual(val, ga, gb, hab, _sym_hab=sym)
 
 
 def reciprocal(x):
@@ -497,9 +628,62 @@ def minimum(x, y):
     return lincomb((wx, x), (wy, y))
 
 
+def _where_deriv(cond, dx, dy, nlead, ndim, sym=False):
+    if dx is None and dy is None:
+        return None
+    if _sparse(dx, dy) and ndim >= 2:
+        c = cond.reshape((1,) * (ndim - cond.ndim) + cond.shape)
+        if dx is not None:
+            dx = _sp_pad(dx, nlead, ndim)
+        if dy is not None:
+            dy = _sp_pad(dy, nlead, ndim)
+        ds = [d for d in (dx, dy) if d is not None]
+        cshape = np.broadcast_shapes(
+            c.shape[:-2], *(d.shape[nlead:d.r] for d in ds)
+        )
+        trailing = np.broadcast_shapes(
+            c.shape[-2:], *(d.shape[d.r:] for d in ds)
+        )
+        dx = _sp_bcast(dx, nlead, cshape, trailing) if dx is not None else None
+        dy = _sp_bcast(dy, nlead, cshape, trailing) if dy is not None else None
+        lead = ds[0].shape[:nlead]
+        dtype = np.result_type(*(d.dtype for d in ds))
+        keys = set(dx.blocks if dx is not None else ()) | set(
+            dy.blocks if dy is not None else ()
+        )
+        blocks = {}
+        for k in keys:
+            ck = c[tuple(i if c.shape[j] > 1 else 0
+                         for j, i in enumerate(k[nlead:]))]
+            bx = dx.blocks.get(k, 0.) if dx is not None else 0.
+            by = dy.blocks.get(k, 0.) if dy is not None else 0.
+            blocks[k] = np.where(ck, bx, by)
+        return _sp_new(lead, cshape, trailing, blocks, dtype)
+    dx = 0. if dx is None else _pad(_dense(dx, sym=sym), nlead, ndim)
+    dy = 0. if dy is None else _pad(_dense(dy, sym=sym), nlead, ndim)
+    return np.where(cond, dx, dy)
+
+
 def where(cond, x, y):
     cond = np.asarray(_val(cond), dtype=bool)
-    return lincomb((cond * 1., x), ((~cond) * 1., y))
+    val = np.where(cond, _val(x), _val(y))
+    if not isinstance(x, Dual) and not isinstance(y, Dual):
+        return val
+    ndim = val.ndim
+    sym = _sym(x, y)
+    xga = x.ga if isinstance(x, Dual) else None
+    yga = y.ga if isinstance(y, Dual) else None
+    ga = _where_deriv(cond, xga, yga, 1, ndim)
+    if sym:
+        gb = ga
+    else:
+        xgb = x.gb if isinstance(x, Dual) else None
+        ygb = y.gb if isinstance(y, Dual) else None
+        gb = _where_deriv(cond, xgb, ygb, 1, ndim)
+    xh = _hab_for(x, sym) if isinstance(x, Dual) else None
+    yh = _hab_for(y, sym) if isinstance(y, Dual) else None
+    hab = _where_deriv(cond, xh, yh, 2, ndim, sym=sym)
+    return Dual(val, ga, gb, hab, _sym_hab=sym)
 
 
 def sqrt(x):
@@ -619,55 +803,70 @@ def einsum(subscripts, *operands, **kwargs):
     # letters for the derivative axes
     a, b = [c for c in ascii_lowercase if c not in subscripts][:2]
 
-    def full(x, attr, nlead):
-        return _full(getattr(x, attr), nlead, x.val.shape)
+    def full_arr(arr, x, nlead):
+        return _full(arr, nlead, x.val.shape)
 
-    def deriv(prefixes, outprefix, ops):
+    def deriv(prefixes, outprefix, ops, sym=False):
         spec = (','.join(p + s for p, s in zip(prefixes, ins))
                 + '->' + outprefix + out)
         # sparse derivatives are contracted blockwise by BlockArray
         return _sp_normalize(np.einsum(spec, *ops, **kwargs),
                              len(outprefix),
-                             val.ndim)
+                             val.ndim,
+                             sym=sym)
 
     n = len(operands)
     duals = [k for k in range(n) if isinstance(operands[k], Dual)]
+    sym = _sym(*operands)
+    sym_hab = (sym and val.ndim >= 2 and not kwargs
+               and all(BlockArray._einsum_subscript.match(s)
+                       for s in ins + [out]))
 
     def first(attr, letter):
         res = None
         for k in duals:
-            if getattr(operands[k], attr) is None:
+            d = getattr(operands[k], attr)
+            if d is None:
                 continue
             ops = list(vals)
-            ops[k] = full(operands[k], attr, 1)
+            ops[k] = full_arr(d, operands[k], 1)
             pre = [''] * n
             pre[k] = letter
             res = _add(1, val.ndim, res, deriv(pre, letter, ops))
         return res
 
     ga = first('ga', a)
-    gb = ga if _sym(*operands) else first('gb', b)
+    gb = ga if sym else first('gb', b)
     hab = None
-    for k in duals:
-        if operands[k].hab is not None:
+    for idx_k, k in enumerate(duals):
+        hk = _hab_for(operands[k], sym_hab)
+        if hk is not None:
             ops = list(vals)
-            ops[k] = full(operands[k], 'hab', 2)
+            ops[k] = full_arr(hk, operands[k], 2)
             pre = [''] * n
             pre[k] = a + b
-            hab = _add(2, val.ndim, hab, deriv(pre, a + b, ops))
-        for m in duals:
+            hab = _add(2, val.ndim, hab,
+                       deriv(pre, a + b, ops, sym=sym_hab),
+                       sym=sym_hab)
+        m_range = duals[idx_k + 1:] if sym else duals
+        for m in m_range:
             if (m == k
                     or operands[k].ga is None
                     or operands[m].gb is None):
                 continue
             ops = list(vals)
-            ops[k] = full(operands[k], 'ga', 1)
-            ops[m] = full(operands[m], 'gb', 1)
+            ops[k] = full_arr(operands[k].ga, operands[k], 1)
+            ops[m] = full_arr(operands[m].gb, operands[m], 1)
             pre = [''] * n
             pre[k] = a
             pre[m] = b
-            hab = _add(2, val.ndim, hab, deriv(pre, a + b, ops))
-    return Dual(val, ga, gb, hab)
+            term = deriv(pre, a + b, ops)
+            if sym:
+                term = _fold_sym(term)
+                if not sym_hab and isinstance(term, BlockArray):
+                    term = _expand_sym(term)
+            hab = _add(2, val.ndim, hab, term, sym=sym_hab)
+    return Dual(val, ga, gb, hab, _sym_hab=sym_hab)
 
 
 def _linear(x, fun, nlead_fun, comp_fun=None):
@@ -684,7 +883,7 @@ def _linear(x, fun, nlead_fun, comp_fun=None):
     newcshape = (None if comp_fun is None or ncomp < 0
                  else comp_fun(shape[:ncomp]))
 
-    def apply(d, nlead):
+    def apply(d, nlead, sym=False):
         if d is None:
             return None
         d = _full(d, nlead, shape)
@@ -701,13 +900,16 @@ def _linear(x, fun, nlead_fun, comp_fun=None):
                            d.shape[d.r:],
                            blocks,
                            d.dtype)
-        return nlead_fun(_dense(d), nlead)
+        return nlead_fun(_dense(d, sym=sym), nlead)
 
     ga = apply(x.ga, 1)
+    sym = x.gb is x.ga
+    hab = apply(x._hab, 2, sym=x._sym_hab)
     return Dual(newval,
                 ga,
-                ga if x.gb is x.ga else apply(x.gb, 1),
-                apply(x.hab, 2))
+                ga if sym else apply(x.gb, 1),
+                hab,
+                _sym_hab=x._sym_hab)
 
 
 def _sum(x, axis=None, **kwargs):
@@ -725,9 +927,11 @@ def _sum(x, axis=None, **kwargs):
         return tuple(i for j, i in enumerate(c) if j not in axis)
 
     return _linear(x,
-                   lambda v: np.sum(v, axis=axis),
-                   lambda d, n: np.sum(d, axis=tuple(ax + n for ax in axis)),
-                   comp_fun if max(axis) < ndim - 2 else None)
+                   lambda v: np.sum(v, axis=axis, **kwargs),
+                   lambda d, n: np.sum(d, axis=tuple(ax + n for ax in axis),
+                                       **kwargs),
+                   comp_fun if (not kwargs and len(axis) > 0
+                                and max(axis) < ndim - 2) else None)
 
 
 def transpose(x, axes=None):
@@ -773,18 +977,22 @@ def stack(arrays, axis=0):
         return val
     shape = vals[0].shape
     axis = axis % val.ndim
+    sym = _sym(*duals)
 
-    def combine(attr, nlead):
-        ds = [getattr(x, attr) for x in duals]
+    def combine(attr, nlead, sym_hab=False):
+        get = ((lambda x: _hab_for(x, sym_hab))
+               if attr == 'hab' else (lambda x: getattr(x, attr)))
+        ds = [get(x) for x in duals]
         if all(d is None for d in ds):
             return None
         lead = next(d for d in ds if d is not None).shape[:nlead]
+        dtype = np.result_type(*(d.dtype for d in ds if d is not None))
         if _sparse(*ds) and axis <= len(shape) - 2:
             # the new axis is a component axis
             blocks = {}
             trailing = shape[-2:]
             for p, x in enumerate(arrays):
-                d = getattr(x, attr) if isinstance(x, Dual) else None
+                d = get(x) if isinstance(x, Dual) else None
                 if d is None:
                     continue
                 d = _full(d, nlead, shape)
@@ -795,23 +1003,24 @@ def stack(arrays, axis=0):
                            shape[:axis] + (len(arrays),) + shape[axis:-2],
                            trailing,
                            blocks,
-                           np.result_type(*(d.dtype for d in ds
-                                            if d is not None)))
-        ds = [_dense(d) for d in ds]
-        zero = np.zeros(lead + shape)
+                           dtype)
+        zero = np.zeros(lead + shape, dtype=dtype)
         out = []
         for x in arrays:
-            d = _dense(getattr(x, attr)) if isinstance(x, Dual) else None
+            d = (_dense(get(x), sym=sym_hab)
+                 if isinstance(x, Dual) else None)
             out.append(zero if d is None else
                        np.broadcast_to(_pad(d, nlead, len(shape)),
                                        lead + shape))
         return np.stack(out, axis=axis + nlead)
 
     ga = combine('ga', 1)
+    hab = combine('hab', 2, sym_hab=sym)
     return Dual(val,
                 ga,
-                ga if _sym(*duals) else combine('gb', 1),
-                combine('hab', 2))
+                ga if sym else combine('gb', 1),
+                hab,
+                _sym_hab=sym)
 
 
 def zeros_like(x, *args, **kwargs):

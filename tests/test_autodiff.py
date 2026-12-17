@@ -258,8 +258,45 @@ def test_sparse_dual_stays_sparse():
     W = ddot(E, E) + trace(E) ** 2 + dot(u, u)
     assert isinstance(E.hab, BlockArray)
     assert isinstance(W.hab, BlockArray)
-    # the energy depends on u and grad(u) but has no mixed derivatives
+    assert W._sym_hab
+    # internally only the upper triangle is stored, while .hab is full
+    assert len(W._hab.blocks) == 9 * 10 // 2 + 3
     assert len(W.hab.blocks) == 9 * 9 + 3
+    # column slicing stays sparse
+    assert isinstance(G[:, 0].ga, BlockArray)
+    assert isinstance(E[:, 0]._hab, BlockArray)
+
+
+def test_where_nan_safe():
+    basis = Basis(MeshTri().refined(2), ElementTriP1())
+
+    def form(u, w):
+        with np.errstate(divide='ignore', invalid='ignore'):
+            return np.where(u > 0., np.sqrt(u) * u ** 2, 0.)
+
+    x = np.random.RandomState(0).rand(basis.N) - .5
+    x[0] = 0.
+    jac, rhs = NonlinearForm(hessian=True)(form).assemble(basis, x=x)
+    assert np.isfinite(jac.data).all()
+    assert np.isfinite(rhs).all()
+    _fd_check(form, basis, x, hessian=True)
+
+
+def test_sum_kwargs_and_equality():
+    u, ud = _sparse_dual((3,), 3, 0, seed=0)
+    s = np.sum(u * u, axis=0, keepdims=True)
+    sd = np.sum(ud * ud, axis=0, keepdims=True)
+    assert s.shape == (1, 2, 3)
+    assert_allclose(s.val, sd.val)
+    assert_allclose(np.asarray(s.ga), sd.ga, atol=1e-13)
+    assert_allclose(np.asarray(s.hab), sd.hab, atol=1e-13)
+
+    s0 = np.sum(u, axis=())
+    assert s0.shape == u.shape
+    assert_allclose(s0.val, u.val)
+
+    assert np.array_equal(u == u.val, np.ones_like(u.val, dtype=bool))
+    assert np.array_equal(u != u.val, np.zeros_like(u.val, dtype=bool))
 
 
 def test_vector_p2_finite_difference():
@@ -274,3 +311,33 @@ def test_vector_p2_finite_difference():
 
     x = .05 * np.random.RandomState(0).rand(basis.N)
     _fd_check(form, basis, x)
+
+
+@pytest.mark.parametrize("hessian", [False, True])
+def test_cache_sparsity(hessian):
+    basis = Basis(MeshTet().refined(1), ElementVector(ElementTetP1()))
+    fn = _vector_energy if hessian else _vector_form
+    f_ref = NonlinearForm(hessian=hessian)(fn)
+    f_cached = NonlinearForm(hessian=hessian, cache_sparsity=True)(fn)
+
+    rng = np.random.RandomState(0)
+    for _ in range(3):
+        x = .05 * rng.rand(basis.N) - .02
+        J_ref, r_ref = f_ref.assemble(basis, x=x)
+        J_c, r_c = f_cached.assemble(basis, x=x)
+        assert np.array_equal(J_c.indptr, J_ref.indptr)
+        assert np.array_equal(J_c.indices, J_ref.indices)
+        assert_allclose(J_c.data, J_ref.data, atol=1e-13)
+        assert_allclose(r_c, r_ref, atol=1e-13)
+
+    # empty FacetBasis edge case
+    from skfem import FacetBasis
+    m = MeshTri()
+    fb = FacetBasis(m, ElementTriP1(), facets=np.array([], dtype=np.int32))
+    @NonlinearForm(hessian=True, cache_sparsity=True)
+    def empty_form(u, w):
+        return u * u
+    J_e, r_e = empty_form.assemble(fb)
+    assert J_e.shape == (fb.N, fb.N)
+    assert J_e.nnz == 0
+    assert_allclose(r_e, 0.)
