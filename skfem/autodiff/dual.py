@@ -459,7 +459,8 @@ class Dual:
                              if isinstance(i, (int, np.integer))]
                     drop = {j for j, _ in fixed}
                     newshape = (d.shape[:nlead]
-                                + tuple(s for j, s in enumerate(d.shape[nlead:])
+                                + tuple(s
+                                        for j, s in enumerate(d.shape[nlead:])
                                         if j not in drop))
                     blocks = {
                         k[:nlead] + tuple(c for j, c in enumerate(k[nlead:])
