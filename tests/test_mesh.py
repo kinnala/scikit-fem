@@ -84,14 +84,14 @@ class Loading(TestCase):
 
     def runTest(self):
         # submeshes
-        m = MeshTet.load(MESH_PATH / 'box.msh')
+        m = MeshTet.load_gmsh(MESH_PATH / 'box.msh')
         self.assertTrue((m.boundaries['top']
                          == m.facets_satisfying(lambda x: x[1] == 1)).all())
         self.assertTrue((m.boundaries['back']
                          == m.facets_satisfying(lambda x: x[2] == 0)).all())
         self.assertTrue((m.boundaries['front']
                          == m.facets_satisfying(lambda x: x[2] == 1)).all())
-        m = MeshTri.load(MESH_PATH / 'square.msh')
+        m = MeshTri.load_gmsh(MESH_PATH / 'square.msh')
         self.assertTrue((m.boundaries['top']
                          == m.facets_satisfying(lambda x: x[1] == 1)).all())
         self.assertTrue((m.boundaries['left']
@@ -448,6 +448,7 @@ def test_finder_simplex(m, seed):
     )
 
 
+@pytest.mark.filterwarnings("ignore:skfem.io.meshio:DeprecationWarning")
 @pytest.mark.parametrize(
     "m",
     [
@@ -479,6 +480,7 @@ _test_lambda = {
 }
 
 
+@pytest.mark.filterwarnings("ignore:skfem.io.meshio:DeprecationWarning")
 @pytest.mark.parametrize(
     "boundaries_only",
     [
@@ -494,9 +496,9 @@ _test_lambda = {
         MeshHex(),
         MeshTet(),
         MeshHex().refined(),
-        MeshTet.load(MESH_PATH / 'box.msh'),
-        MeshTri.load(MESH_PATH / 'square.msh'),
-        MeshTet2.load(MESH_PATH / 'quadraticsphere.msh'),
+        MeshTet.load_gmsh(MESH_PATH / 'box.msh'),
+        MeshTri.load_gmsh(MESH_PATH / 'square.msh'),
+        MeshTet2.load_gmsh(MESH_PATH / 'quadraticsphere.msh'),
     ]
 )
 def test_meshio_cycle_boundaries(boundaries_only, m):
@@ -510,6 +512,7 @@ def test_meshio_cycle_boundaries(boundaries_only, m):
                            m.boundaries[key].sort())
 
 
+@pytest.mark.filterwarnings("ignore:skfem.io.meshio:DeprecationWarning")
 @pytest.mark.parametrize(
     "mtype, path, ignore_orientation",
     [
@@ -525,6 +528,7 @@ def test_load_file(mtype, path, ignore_orientation):
     assert len(m.boundaries) > 0
 
 
+@pytest.mark.filterwarnings("ignore:skfem.io.meshio:DeprecationWarning")
 @pytest.mark.parametrize(
     "m",
     [
@@ -544,6 +548,7 @@ def test_meshio_cycle_subdomains(m):
         assert_array_equal(M.subdomains[key], m.subdomains[key])
 
 
+@pytest.mark.filterwarnings("ignore:skfem.io.meshio:DeprecationWarning")
 @pytest.mark.parametrize(
     "m",
     [
@@ -572,6 +577,7 @@ def test_saveload_cycle_vtk(m):
     assert_array_equal(m.t, m2.t)
 
 
+@pytest.mark.filterwarnings("ignore:skfem.io.meshio:DeprecationWarning")
 @pytest.mark.parametrize(
     "fmt, kwargs",
     [
@@ -690,7 +696,7 @@ def test_refine_boundaries(mtype):
 
 def test_point_outside_mesh():
 
-    m = MeshTri.load(MESH_PATH / 'troublesome_mesh.vtk')
+    m = MeshTri.load_vtk(MESH_PATH / 'troublesome_mesh.vtk')
     elem_finder = m.element_finder()
     elem_finder(*m.p)
 
@@ -886,10 +892,12 @@ HELPER_TETMESH = MeshTet().refined(2).with_subdomains({'sub': lambda x: ((x[0] <
 @pytest.mark.parametrize(
     "mesh, volume, etype",
     [
-        (MeshTri.load(MESH_PATH / 'oriented_squares.msh'), 0.2 ** 2, ElementTriP1),
+        (MeshTri.load_gmsh(MESH_PATH / 'oriented_squares.msh'), 0.2 ** 2,
+         ElementTriP1),
+        # the midpoints of the elements in 'sub' do not fill [.25, .75]^3
         (HELPER_TETMESH.with_boundaries({'subif': HELPER_TETMESH.facets_around('sub')}),
-         0.5 ** 3, ElementTetP1),
-        (MeshTet.load(MESH_PATH / 'cube_oriented_sub.msh'),
+         0.09375, ElementTetP1),
+        (MeshTet.load_gmsh(MESH_PATH / 'cube_oriented_sub.msh'),
          0.5 ** 3, ElementTetP1),
     ]
 )
@@ -901,13 +909,14 @@ def test_load_orientation(mesh, volume, etype):
         @Functional
         def form(w):
             # calculate volume using Gauss divergence theorem
-            return dot(w.x / 2, w.n)
+            return dot(w.x / mesh.dim(), w.n)
 
         np.testing.assert_almost_equal(form.assemble(fbasis),
                                        volume,
-                                       1e-10)
+                                       decimal=10)
 
 
+@pytest.mark.filterwarnings("ignore:skfem.io.meshio:DeprecationWarning")
 def test_hole_orientation():
 
     # check that a mesh with a tagged hole is oriented correctly

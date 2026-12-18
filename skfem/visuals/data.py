@@ -303,14 +303,33 @@ class VisData:
                              np.ascontiguousarray(self.cells.T))
 
     def to_meshio(self, **kwargs):
-        """Convert to :class:`meshio.Mesh` including the fields."""
+        """Convert to :class:`meshio.Mesh` including the fields.
+
+        .. deprecated::
+            Due for removal in scikit-fem 14.0.0.
+
+        """
         from skfem.io.meshio import to_meshio
+        return to_meshio(self.to_mesh(), **self._fields(kwargs))
+
+    def _fields(self, kwargs):
         point_data = {k: v for k, v in self.point_data.items()}
-        point_data.update(kwargs.pop('point_data', {}))
-        return to_meshio(self.to_mesh(), point_data=point_data, **kwargs)
+        point_data.update(kwargs.pop('point_data', None) or {})
+        return {'point_data': point_data, **kwargs}
 
     def save(self, filename, **kwargs) -> None:
-        """Write the sampled mesh and fields using meshio."""
+        """Write the sampled mesh and fields.
+
+        The suffixes .vtk and .vtu are written by
+        :meth:`~skfem.mesh.Mesh.save_vtk`, which takes the keyword arguments.
+        Other formats are written using meshio, which is deprecated and due
+        for removal in scikit-fem 14.0.0.
+
+        """
+        from pathlib import Path
+        if Path(filename).suffix.lower() in ('.vtk', '.vtu'):
+            self.to_mesh().save_vtk(filename, **self._fields(kwargs))
+            return
         self.to_meshio(**kwargs).write(filename)
 
     def to_dict(self, dtype=np.float32) -> Dict[str, Any]:

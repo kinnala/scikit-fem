@@ -14,7 +14,7 @@ Abstract class: Mesh
 --------------------
 
 .. autoclass:: skfem.mesh.Mesh
-   :members: load, save, refined, facets_satisfying, nodes_satisfying, elements_satisfying, edges_satisfying, with_subdomains, with_boundaries, with_paths, boundary_tags, subdomain_tags, path_tags
+   :members: load_gmsh, save_gmsh, load_vtk, save_vtk, refined, facets_satisfying, nodes_satisfying, elements_satisfying, edges_satisfying, with_subdomains, with_boundaries, with_paths, boundary_tags, subdomain_tags, path_tags
 
 Class: MeshTri
 **************
@@ -22,10 +22,10 @@ Class: MeshTri
 .. autoclass:: skfem.mesh.MeshTri
 
 .. autoclass:: skfem.mesh.MeshTri1
-   :members: __init__, init_symmetric, init_sqsymmetric, init_refdom, init_tensor, init_lshaped, init_circle, load
+   :members: __init__, init_symmetric, init_sqsymmetric, init_refdom, init_tensor, init_lshaped, init_circle
 
 .. autoclass:: skfem.mesh.MeshTri2
-   :members: init_circle, load
+   :members: init_circle
 
 Class: MeshQuad
 ***************
@@ -33,10 +33,9 @@ Class: MeshQuad
 .. autoclass:: skfem.mesh.MeshQuad
 
 .. autoclass:: skfem.mesh.MeshQuad1
-   :members: __init__, init_refdom, init_tensor, to_meshtri, load
+   :members: __init__, init_refdom, init_tensor, to_meshtri
 
 .. autoclass:: skfem.mesh.MeshQuad2
-   :members: load
 
 Class: MeshTet
 **************
@@ -44,10 +43,10 @@ Class: MeshTet
 .. autoclass:: skfem.mesh.MeshTet
 
 .. autoclass:: skfem.mesh.MeshTet1
-   :members: __init__, init_refdom, init_tensor, init_ball, load
+   :members: __init__, init_refdom, init_tensor, init_ball
 
 .. autoclass:: skfem.mesh.MeshTet2
-   :members: init_ball, load
+   :members: init_ball
 
 Class: MeshHex
 **************
@@ -55,7 +54,7 @@ Class: MeshHex
 .. autoclass:: skfem.mesh.MeshHex
 
 .. autoclass:: skfem.mesh.MeshHex1
-   :members: __init__, init_tensor, to_meshtet, load
+   :members: __init__, init_tensor, to_meshtet
 
 Class: MeshLine
 ***************
@@ -64,6 +63,20 @@ Class: MeshLine
 
 .. autoclass:: skfem.mesh.MeshLine1
    :members: __init__
+
+Module: skfem.io
+================
+
+The physical groups of Gmsh files and the ``skfem:*`` cell data of VTK files
+are the tags of the meshes; see the conventions below.
+
+.. automodule:: skfem.io.gmsh
+   :members: load, save
+
+.. automodule:: skfem.io.vtk
+   :members: load, save
+
+.. automodule:: skfem.io._common
 
 Module: skfem.assembly
 ======================

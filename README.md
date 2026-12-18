@@ -101,7 +101,7 @@ mesh = MeshTri(
               [0., 1.]]).T,
     np.array([[0, 1, 2]]).T,
 )
-mesh = MeshTri.load("docs/examples/meshes/square.msh")  # requires meshio
+mesh = MeshTri.load_gmsh("docs/examples/meshes/square.msh")
 mesh = MeshTet.init_tensor(*((np.linspace(0, 1, 60),) * 3))
 ```
 
@@ -219,6 +219,7 @@ with respect to documented and/or tested features.
 
 - Added: Support for Python 3.15.
 - Added: The library is now tested against Pyodide (a port of CPython to WebAssembly)
+- Added: `Mesh.load_gmsh`, `Mesh.save_gmsh`, `Mesh.load_vtk` and `Mesh.save_vtk` (and `skfem.io.gmsh.load/save`, `skfem.io.vtk.load/save` which also return the point and cell data) for reading and writing Gmsh MSH files (reads 2.2 and 4.1, ASCII and binary; writes 4.1 ASCII) and VTK files (`.vtk` and `.vtu`) without meshio; subdomains, boundaries (with orientation) and paths are Gmsh physical groups and `skfem:*` VTK cell data, quadratic meshes are supported, unnamed physical groups are named by their tags, and mixed meshes raise an error unless the method is called on the mesh type to read, e.g. `MeshQuad.load_gmsh(...)`
 - Added: `Mesh.save_npy/load_npy` with better performance for larger meshes (in comparison to `Mesh.save/load`)
 - Added: `Basis.interpolate_multiple` for a simultaneous interpolation of multiple solution vectors
 - Added: `MappingManifold` for assembling forms over embedded paths or surfaces (see new example ex57.py)
@@ -231,6 +232,8 @@ with respect to documented and/or tested features.
 - Added: `solver_petsc` for using PETSc linear solvers, see ex52
 - Added: `BilinearForm.assemble_blocks` and `elemental_blocks` to create the blocks of `ElementComposite`, e.g., mixed systems
 - Deprecated: `Dofs.decompose`, `Dofs.l2g`, `Dofs.loc` and the `dofs` argument of `COOData.topetsc`, superseded by `Mesh.distributed`, due for removal in 14.0.0
+- Deprecated: `Mesh.load`, `Mesh.save` and `skfem.io.meshio` (`from_meshio`, `to_meshio`, `from_file`, `to_file`), superseded by `Mesh.load_gmsh/save_gmsh/load_vtk/save_vtk` or meshio used directly, due for removal in 14.0.0; also `SampledData.to_meshio` and `SampledData.save` to formats other than `.vtk` and `.vtu`
+- Deprecated: `MeshWedge1` (and `MeshWedge`), `ElementWedge1` and the extrusion `MeshTri1 * MeshLine1`, due for removal in 14.0.0
 - Deprecated: `Element.condensed`, instead build separate `Element` class for interior DOFs
 - Deprecated: `Form.block`, superseded by `assemble_blocks`
 - Deprecated: `COOData.solve`, instead use `solve` with `solver_iter_cg`, e.g., `solve(*condense(A, b, D=D), solver=solver_iter_cg())`
@@ -268,6 +271,9 @@ with respect to documented and/or tested features.
 - Fixed: `ElementGlobal` power basis is now defined in scaled coordinates to improve conditioning
 - Fixed: `COOData.tolocal` returned incorrect local matrices for unsymmetric forms
 - Fixed: `dofnames` of `ElementComposite` and `ElementDG` were mislabeled in some cases
+- Fixed: `Mesh.load` mixed up the orientations of the `OrientedBoundary` objects decoded from `skfem:b:*` cell data
+- Fixed: `Mesh.load` no longer creates the subdomain `gmsh:bounding_entities` from MSH 4.1 files
+- Fixed: `skfem.io` can be imported without meshio
 
 ### [12.0.2] - 2026-06-05
 

@@ -59,4 +59,5 @@ if __name__ == '__main__':
     from sys import argv
     name = splitext(argv[0])[0]
 
-    m.save('{}_solution.vtk'.format(name), {'field': y[ybasis.nodal_dofs].T})
+    m.save_vtk('{}_solution.vtu'.format(name),
+               {'field': y[ybasis.nodal_dofs].T})

@@ -61,7 +61,7 @@ peclet = 30
 #     }
 # )
 
-mesh = MeshTri.load(Path(__file__).parent / 'meshes' / 'cylinder_stokes.msh')
+mesh = MeshTri.load_gmsh(Path(__file__).parent / 'meshes' / 'cylinder_stokes.msh')
 
 # Define the basis for the finite element method
 basis = Basis(mesh, ElementTriP1())

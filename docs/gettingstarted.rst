@@ -9,11 +9,11 @@ install the package via
 
 .. code-block:: bash
 
-   pip install scikit-fem[all]
+   pip install scikit-fem
 
-Specifying ``[all]`` includes ``meshio`` for mesh input/output, and
-``matplotlib`` for simple visualizations.  The minimal dependencies are
-``numpy`` and ``scipy``.  You can also install scikit-fem in Jupyter Notebook
+You can optionally install ``matplotlib`` for simple visualizations.
+The minimal dependencies are ``numpy`` and ``scipy``.
+You can also install scikit-fem in Jupyter Notebook
 or in `Google Colab <https://colab.research.google.com/>`_ by executing
 
 .. code-block:: bash

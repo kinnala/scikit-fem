@@ -51,7 +51,6 @@ then be passed to the MINRES sparse iterative solver from SciPy.
 from typing import NamedTuple
 
 from skfem import *
-from skfem.io.meshio import from_meshio
 from skfem.models.poisson import vector_laplace, mass
 from skfem.models.general import divergence
 
@@ -150,6 +149,6 @@ if __name__ == '__main__':
 
     print('L2 error in pressure:', l2error_p)
 
-    mesh.save(Path(__file__).with_suffix('.vtk'),
-              {'velocity': velocity[basis['u'].nodal_dofs].T,
-               'pressure': pressure})
+    mesh.save_vtk(Path(__file__).with_suffix('.vtu'),
+                  {'velocity': velocity[basis['u'].nodal_dofs].T,
+                   'pressure': pressure})
