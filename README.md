@@ -232,7 +232,7 @@ with respect to documented and/or tested features.
 - Added: `solver_petsc` for using PETSc linear solvers, see ex52
 - Added: `BilinearForm.assemble_blocks` and `elemental_blocks` to create the blocks of `ElementComposite`, e.g., mixed systems
 - Deprecated: `Dofs.decompose`, `Dofs.l2g`, `Dofs.loc` and the `dofs` argument of `COOData.topetsc`, superseded by `Mesh.distributed`, due for removal in 14.0.0
-- Deprecated: `Mesh.load`, `Mesh.save` and `skfem.io.meshio` (`from_meshio`, `to_meshio`, `from_file`, `to_file`), superseded by `Mesh.load_gmsh/save_gmsh/load_vtk/save_vtk` or meshio used directly, due for removal in 14.0.0; also `SampledData.to_meshio` and `SampledData.save` to formats other than `.vtk` and `.vtu`
+- Deprecated: `Mesh.load`, `Mesh.save` and `skfem.io.meshio` (`from_meshio`, `to_meshio`, `from_file`, `to_file`), superseded by `Mesh.load_gmsh/save_gmsh/load_vtk/save_vtk` or meshio used directly, due for removal in 14.0.0
 - Deprecated: `MeshWedge1` (and `MeshWedge`), `ElementWedge1` and the extrusion `MeshTri1 * MeshLine1`, due for removal in 14.0.0
 - Deprecated: `Element.condensed`, instead build separate `Element` class for interior DOFs
 - Deprecated: `Form.block`, superseded by `assemble_blocks`
@@ -271,9 +271,6 @@ with respect to documented and/or tested features.
 - Fixed: `ElementGlobal` power basis is now defined in scaled coordinates to improve conditioning
 - Fixed: `COOData.tolocal` returned incorrect local matrices for unsymmetric forms
 - Fixed: `dofnames` of `ElementComposite` and `ElementDG` were mislabeled in some cases
-- Fixed: `Mesh.load` mixed up the orientations of the `OrientedBoundary` objects decoded from `skfem:b:*` cell data
-- Fixed: `Mesh.load` no longer creates the subdomain `gmsh:bounding_entities` from MSH 4.1 files
-- Fixed: `skfem.io` can be imported without meshio
 
 ### [12.0.2] - 2026-06-05
 
