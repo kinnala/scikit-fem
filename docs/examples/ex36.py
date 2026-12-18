@@ -236,7 +236,7 @@ volume_deformed = vol.assemble(basis["u"], disp=basis["u"].interpolate(du))
 
 
 if __name__ == "__main__":
-    mesh.save(
-        "example36_results.xdmf",
+    mesh.save_vtk(
+        "example36_results.vtu",
         {"u": du[basis["u"].nodal_dofs].T, "p": dp[basis["p"].nodal_dofs[0]]},
     )

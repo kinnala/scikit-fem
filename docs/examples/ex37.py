@@ -33,4 +33,4 @@ x = solve(A, b)
 M, X = ubasis.refinterp(u, nrefs=0)
 
 if __name__ == "__main__":
-    M.save('ex37.vtk', {'sol': X})
+    M.save_vtk('ex37.vtu', {'sol': X})

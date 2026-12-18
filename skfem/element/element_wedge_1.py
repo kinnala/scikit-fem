@@ -1,3 +1,5 @@
+import warnings
+
 import numpy as np
 
 from .element_h1 import ElementH1
@@ -5,6 +7,13 @@ from ..refdom import RefWedge
 
 
 class ElementWedge1(ElementH1):
+    """Piecewise linear element for wedges.
+
+    .. deprecated::
+        Due for removal in scikit-fem 14.0.0 together with
+        :class:`~skfem.mesh.MeshWedge1`.
+
+    """
 
     nodal_dofs = 1
     maxdeg = 2
@@ -16,6 +25,10 @@ class ElementWedge1(ElementH1):
                         [1., 0., 1.],
                         [0., 1., 1.]])
     refdom = RefWedge
+
+    def __init__(self):
+        warnings.warn("ElementWedge1 is deprecated and will be removed in "
+                      "scikit-fem 14.0.0.", DeprecationWarning, stacklevel=2)
 
     def lbasis(self, X, i):
         x, y, z = X

@@ -92,8 +92,8 @@ if __name__ == '__main__':
 
     name = splitext(argv[0])[0]
 
-    mesh.save(f'{name}_velocity.vtk',
-              {'velocity': velocity[basis['u'].nodal_dofs].T})
+    mesh.save_vtk(f'{name}_velocity.vtu',
+                  {'velocity': velocity[basis['u'].nodal_dofs].T})
 
 
     ax = draw(mesh)

@@ -1,4 +1,5 @@
 import logging
+import warnings
 
 from dataclasses import dataclass, replace
 from os import PathLike
@@ -471,8 +472,10 @@ class Mesh:
                     (1 << np.arange(self.refdom.nfacets))[:, None]
                     & data[0].astype(np.int32)
                 ).astype(bool)
-                facets = np.sort(self.t2f[mask])
                 cells = mask.nonzero()[1]
+                order = np.argsort(self.t2f[mask], kind='stable')
+                facets = self.t2f[mask][order]
+                cells = cells[order]
                 ori = np.arange(2) @ (self.f2t[:, facets] == cells)
                 boundaries[subnames[2]] = (
                     OrientedBoundary(facets, ori) if ori.any() else facets
@@ -1145,6 +1148,10 @@ class Mesh:
              **kwargs) -> None:
         """Export the mesh and fields using meshio.
 
+        .. deprecated::
+            Due for removal in 14.0.0; use :meth:`save_gmsh` or
+            :meth:`save_vtk`, or meshio directly.
+
         Parameters
         ----------
         filename
@@ -1156,12 +1163,13 @@ class Mesh:
             Data related to the elements of the mesh.
 
         """
-        from skfem.io.meshio import to_file
-        return to_file(self,
-                       filename,
-                       point_data,
-                       cell_data,
-                       **kwargs)
+        from skfem.io.meshio import _to_file, DEPRECATION
+        warnings.warn(DEPRECATION, DeprecationWarning, stacklevel=2)
+        return _to_file(self,
+                        filename,
+                        point_data,
+                        cell_data,
+                        **kwargs)
 
     @classmethod
     def load(cls,
@@ -1169,6 +1177,10 @@ class Mesh:
              out: Optional[List[str]] = None,
              **kwargs):
         """Load a mesh using meshio.
+
+        .. deprecated::
+            Due for removal in 14.0.0; use :meth:`load_gmsh` or
+            :meth:`load_vtk`, or meshio directly.
 
         Parameters
         ----------
@@ -1179,10 +1191,113 @@ class Mesh:
             the corresponding data.  E.g., ``['point_data', 'cell_data']``.
 
         """
-        from skfem.io.meshio import from_file
-        return from_file(filename,
-                         out,
-                         **kwargs)
+        from skfem.io.meshio import _from_file, DEPRECATION
+        warnings.warn(DEPRECATION, DeprecationWarning, stacklevel=2)
+        return _from_file(filename,
+                          out,
+                          **kwargs)
+
+    @classmethod
+    def load_gmsh(cls, file):
+        """Load a mesh from a Gmsh MSH file (versions 2.2 and 4.1).
+
+        Physical groups of elements become subdomains, physical groups of
+        facets boundaries and, for 3D meshes, physical groups of lines
+        paths; see :mod:`skfem.io.gmsh` for the conventions.  The point and
+        cell data of the file are returned by :func:`skfem.io.gmsh.load`.
+
+        Parameters
+        ----------
+        file
+            A path or a binary file object.
+
+        Returns
+        -------
+        Mesh
+            The mesh.  When called on a subclass, e.g.
+            ``MeshQuad.load_gmsh(...)``, only the cells of that type are
+            read, which allows reading the parts of mixed meshes and the
+            corners of quadratic cells.  When called on :class:`Mesh`, the
+            type is detected and mixed meshes raise an error.
+
+        """
+        from skfem.io.gmsh import load
+        return load(file, cls)[0]
+
+    def save_gmsh(self,
+                  file,
+                  point_data: Optional[Dict[str, ndarray]] = None,
+                  cell_data: Optional[Dict[str, ndarray]] = None) -> None:
+        """Save the mesh to a Gmsh MSH 4.1 ASCII file.
+
+        Subdomains, boundaries and paths become physical groups; see
+        :mod:`skfem.io.gmsh` for the conventions.
+
+        Parameters
+        ----------
+        file
+            A path or a binary file object.
+        point_data
+            Arrays with a row per node of ``self.doflocs``.
+        cell_data
+            Arrays with a row per element.
+
+        """
+        from skfem.io.gmsh import save
+        save(file, self, point_data, cell_data)
+
+    @classmethod
+    def load_vtk(cls, file):
+        """Load a mesh from a VTK file, legacy (.vtk) or XML (.vtu).
+
+        Subdomains, boundaries and paths are read from the ``skfem:*`` cell
+        data; see :mod:`skfem.io.vtk` for the conventions.  The point and
+        cell data of the file are returned by :func:`skfem.io.vtk.load`.
+
+        Parameters
+        ----------
+        file
+            A path or a binary file object.
+
+        Returns
+        -------
+        Mesh
+            The mesh; see :meth:`load_gmsh` for calling on subclasses.
+
+        """
+        from skfem.io.vtk import load
+        return load(file, cls)[0]
+
+    def save_vtk(self,
+                 file,
+                 point_data: Optional[Dict[str, ndarray]] = None,
+                 cell_data: Optional[Dict[str, ndarray]] = None,
+                 binary: bool = True,
+                 compression: Optional[str] = 'zlib') -> None:
+        """Save the mesh to a VTK file, legacy (.vtk) or XML (.vtu).
+
+        Subdomains, boundaries and paths are written as ``skfem:*`` cell
+        data; see :mod:`skfem.io.vtk` for the conventions.
+
+        Parameters
+        ----------
+        file
+            A path or a binary file object; the suffix .vtk selects the
+            legacy format, otherwise XML is written.
+        point_data
+            Arrays with a row per node of ``self.doflocs``, e.g. the nodal
+            values of a piecewise linear solution.
+        cell_data
+            Arrays with a row per element.
+        binary
+            Write binary (default) or ASCII data.
+        compression
+            ``'zlib'`` (default) or ``None``; only for binary .vtu.
+
+        """
+        from skfem.io.vtk import save
+        save(file, self, point_data, cell_data, binary=binary,
+             compression=compression)
 
     @classmethod
     def from_dict(cls, data):

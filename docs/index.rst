@@ -17,8 +17,8 @@ hexahedral meshes as well as one-dimensional problems.
 
         pip install scikit-fem
 
-    Use ``scikit-fem[all]`` to install the optional dependencies ``meshio`` and
-    ``matplotlib``.
+    Use ``scikit-fem[all]`` to install the optional dependencies ``matplotlib``
+    and ``meshio`` (for the deprecated ``Mesh.load`` and ``Mesh.save``).
 
 Table of contents
 =================

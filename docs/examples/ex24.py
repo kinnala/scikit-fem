@@ -72,8 +72,8 @@ if __name__ == '__main__':
     plot(mesh, pressure)
     savefig(f'{name}-pressure.png', bbox_inches='tight', pad_inches=0)
 
-    mesh.save(f'{name}-velocity.vtk',
-              {'velocity': velocity[basis['u'].nodal_dofs].T})
+    mesh.save_vtk(f'{name}-velocity.vtu',
+                  {'velocity': velocity[basis['u'].nodal_dofs].T})
 
     fig, ax = subplots()
     ax.plot(*mesh.p[:, mesh.facets[:, np.concatenate(

@@ -509,7 +509,7 @@ The routine is based on `matplotlib.pyplot.tripcolor <https://matplotlib.org/sta
 its limitations.
 For more control we suggest that the solution is saved to a VTK file for
 visualization in Paraview.  Saving of the solution is done through the
-mesh object method :meth:`skfem.mesh.Mesh.save`
+mesh object method :meth:`skfem.mesh.Mesh.save_vtk`
 and it requires giving an array with one value per node of the mesh.
 
 In order to properly visualize other than piecewise linear finite element bases,
@@ -518,14 +518,14 @@ the mesh must be refined and the solution interpolated for visualization only:
 .. doctest::
 
    >>> rmesh, rx = basis.refinterp(x, nrefs=3)  # refine and interpolate
-   >>> rmesh.save('sol.vtk', point_data={'x': rx})
+   >>> rmesh.save_vtk('sol.vtu', point_data={'x': rx})
 
 Another option to visualize high order finite element functions
 would be to first project the solution
 onto a piecewise linear finite element basis
 as described in :ref:`l2proj`.
 Piecewise linear finite element solutions can be passed directly
-to ``point_data`` keyword argument of :meth:`skfem.mesh.Mesh.save`.
+to ``point_data`` keyword argument of :meth:`skfem.mesh.Mesh.save_vtk`.
 
 Please see :ref:`gallery` for more examples of visualization.
 
@@ -570,7 +570,7 @@ will be included in the subset:
 
 In complex cases, the most versatile way to tag the mesh is to use an
 external mesh generator such as Gmsh, save the mesh to a file, and
-load the mesh file using the constructor :meth:`skfem.mesh.Mesh.load`.
+load the mesh file using the constructor :meth:`skfem.mesh.Mesh.load_gmsh`.
 
 After the mesh has been tagged, there are several commands that support tags.
 The basis initialization can be done over subdomains or named boundaries:

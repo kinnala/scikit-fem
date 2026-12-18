@@ -66,7 +66,7 @@ from skfem.models.elasticity import linear_elasticity,\
 
 from pathlib import Path
 
-m = MeshTet.load(Path(__file__).parent / 'meshes' / 'beams.msh')
+m = MeshTet.load_gmsh(Path(__file__).parent / 'meshes' / 'beams.msh')
 e1 = ElementTetP2()
 e = ElementVector(e1)
 

@@ -1,3 +1,4 @@
+import warnings
 from dataclasses import dataclass, field
 from typing import Type
 
@@ -11,6 +12,14 @@ from .mesh_tet_1 import MeshTet1
 
 @dataclass(repr=False)
 class MeshWedge1(Mesh3D):
+    """A mesh of wedges (triangular prisms).
+
+    .. deprecated::
+        Due for removal in scikit-fem 14.0.0 together with
+        :class:`~skfem.element.ElementWedge1` and the extrusion
+        ``MeshTri1 * MeshLine1``.
+
+    """
 
     doflocs: ndarray = field(
         default_factory=lambda: np.array(
@@ -33,6 +42,13 @@ class MeshWedge1(Mesh3D):
         ).T
     )
     elem: Type[Element] = ElementWedge1
+
+    def __post_init__(self):
+        warnings.warn("MeshWedge1 (and MeshWedge, and the extrusion "
+                      "MeshTri1 * MeshLine1) is deprecated and will be "
+                      "removed in scikit-fem 14.0.0.", DeprecationWarning,
+                      stacklevel=3)
+        super().__post_init__()
 
     def to_meshtet(self):
 

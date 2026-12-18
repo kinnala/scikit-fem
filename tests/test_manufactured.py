@@ -239,7 +239,7 @@ class SolveCirclePoisson(TestCase):
 
     def init_mesh(self):
         path = Path(__file__).parents[1] / 'docs' / 'examples' / 'meshes'
-        return self.mesh_type.load(path / self.filename)
+        return self.mesh_type.load_gmsh(path / self.filename)
 
     def runTest(self):
         m = self.init_mesh()

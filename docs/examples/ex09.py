@@ -92,4 +92,4 @@ if __name__ == "__main__":
     visualize().show()
 
     # preferred: save to vtk for visualization in Paraview
-    #m.save(splitext(argv[0])[0] + ".vtk", point_data{'potential': x})
+    # m.save_vtk(splitext(argv[0])[0] + ".vtu", point_data={'potential': x})

@@ -301,9 +301,17 @@ def test_dict_without_paths():
 @pytest.mark.parametrize("m", [_tagged_mesh(),
                                MeshHex().refined(1).with_paths({'a': axis})])
 @pytest.mark.parametrize("ext", [".vtk", ".vtu"])
-def test_save_load_meshio(tmp_path, m, ext):
-    m.save(tmp_path / ("mesh" + ext), encode_point_data=True)
-    _assert_same_paths(m, Mesh.load(tmp_path / ("mesh" + ext)),
+def test_save_load_vtk(tmp_path, m, ext):
+    m.save_vtk(tmp_path / ("mesh" + ext))
+    _assert_same_paths(m, Mesh.load_vtk(tmp_path / ("mesh" + ext)),
+                       orientation=False)
+
+
+@pytest.mark.parametrize("m", [_tagged_mesh(),
+                               MeshHex().refined(1).with_paths({'a': axis})])
+def test_save_load_gmsh(tmp_path, m):
+    m.save_gmsh(tmp_path / "mesh.msh")
+    _assert_same_paths(m, Mesh.load_gmsh(tmp_path / "mesh.msh"),
                        orientation=False)
 
 
