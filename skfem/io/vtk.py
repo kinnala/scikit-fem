@@ -91,6 +91,16 @@ LEGACY_DTYPES = {
     'long': 'i8',
     'float': 'f4',
     'double': 'f8',
+    # explicit widths, written by VTK and by meshio (e.g. vtktypeint32 for
+    # numpy's default integers on 32-bit platforms such as Pyodide)
+    'vtktypeint8': 'i1',
+    'vtktypeuint8': 'u1',
+    'vtktypeint16': 'i2',
+    'vtktypeuint16': 'u2',
+    'vtktypeint32': 'i4',
+    'vtktypeuint32': 'u4',
+    'vtktypefloat32': 'f4',
+    'vtktypefloat64': 'f8',
     'vtktypeint64': 'i8',
     'vtktypeuint64': 'u8',
     'vtkidtype': 'i8',
