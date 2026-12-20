@@ -348,12 +348,14 @@ def build(points: ndarray,
     shape, order = MESH_TYPES[cls]
     dim = SHAPES[shape][0]
 
-    # the points of the mesh: all nodes of the cells of the file (only the
-    # corners if a linear mesh is requested); the cells of other types in
-    # the file thus share the numbering of the nodes
+    # the points of the mesh: the nodes of the cells of the dimension of the
+    # mesh (only the corners if a linear mesh is requested), so that the
+    # parts of a mixed mesh share the numbering of the nodes; nodes of
+    # lower dimensional cells only, e.g. geometry points of Gmsh, would be
+    # isolated vertices of the mesh
     used = np.unique(np.concatenate(
         [(c.nodes if order == 2 else c.corners).ravel()
-         for c in cells if c.supported] or [np.zeros(0)]
+         for c in cells if c.supported and c.dim == dim]
     ).astype(np.int64))
     renumber = np.full(len(points), -1, dtype=np.int64)
     renumber[used] = np.arange(len(used))

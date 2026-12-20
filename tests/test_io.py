@@ -505,3 +505,22 @@ def test_sampled_data_save(tmp_path):
     m2, point_data, _ = vtk.load(tmp_path / 'a.vtu')
     assert m2.nelements == d.ncells
     assert len(point_data) == len(d.point_data)
+
+
+def test_isolated_nodes_dropped():
+    """Nodes of point elements only, e.g. centers of circle arcs saved by
+    Gmsh, are not vertices of the mesh."""
+    text = ('$MeshFormat\n2.2 0 8\n$EndMeshFormat\n'
+            '$Nodes\n5\n1 0 0 0\n2 1 0 0\n3 0 1 0\n4 9 9 0\n5 1 1 0\n'
+            '$EndNodes\n$Elements\n4\n'
+            '1 15 2 0 1 4\n'
+            '2 15 2 0 2 1\n'
+            '3 2 2 0 1 1 2 3\n'
+            '4 2 2 0 1 2 5 3\n$EndElements\n'
+            '$NodeData\n1\n"u"\n1\n0.0\n3\n0\n1\n5\n'
+            '1 1.0\n2 2.0\n3 3.0\n4 4.0\n5 5.0\n$EndNodeData\n')
+    m, point_data, _ = gmsh.load(io.BytesIO(text.encode()))
+    assert m.nvertices == 4
+    assert len(np.setdiff1d(np.arange(m.nvertices), m.t)) == 0
+    assert_allclose(m.p, [[0, 1, 0, 1], [0, 0, 1, 1]])
+    assert_allclose(point_data['u'], [1., 2., 3., 5.])

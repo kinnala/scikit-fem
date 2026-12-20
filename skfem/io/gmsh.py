@@ -8,7 +8,9 @@ Conventions
   facets are boundaries and, in 3D meshes, groups of lines are paths.  A
   group without a name is named by its tag, e.g. ``"11"``.  Groups of other
   dimensions (e.g. points of 2D and 3D meshes) are ignored with a warning.
-* The nodes are ordered by their tags and the elements by their tags.
+* The nodes are ordered by their tags and the elements by their tags.  Nodes
+  that are not nodes of the elements, e.g. geometry points saved as point
+  elements, are dropped.
 * The orientation of a boundary follows from the order of the vertices of
   its facets; see :mod:`skfem.io._common`.  The facets of quadratic meshes
   are matched by their corners, and are written as linear facets.

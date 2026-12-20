@@ -8,7 +8,8 @@ zlib compressed ``.vtu`` by default.
 Conventions
 -----------
 * Only the elements of the mesh are written; other cells of a file are
-  ignored, unless they make the mesh mixed.
+  ignored, unless they make the mesh mixed.  Points that are not nodes of
+  the elements are dropped.
 * The tags are stored as cell data: ``skfem:s:<name>`` is 1 for the elements
   of a subdomain, ``skfem:b:<name>`` and ``skfem:p:<name>`` have bit ``i``
   set if the local facet (edge) ``i`` of the element belongs to the boundary
