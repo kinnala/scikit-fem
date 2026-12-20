@@ -7,7 +7,7 @@ m = MeshTri().refined(6)
 # or, with your own points and cells:
 # m = MeshTri(points, cells)
 # or, load from file
-# m = MeshTri.load("mesh.msh")
+# m = MeshTri.load_gmsh("mesh.msh")
 
 e = ElementTriP1()
 basis = Basis(m, e)

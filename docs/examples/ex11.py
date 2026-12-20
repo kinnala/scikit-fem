@@ -41,4 +41,4 @@ if __name__ == "__main__":
     from sys import argv
 
     # save to VTK for visualization in Paraview
-    m.save(splitext(argv[0])[0] + '.vtk')
+    m.save_vtk(splitext(argv[0])[0] + '.vtu')

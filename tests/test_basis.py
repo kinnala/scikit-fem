@@ -588,13 +588,13 @@ def test_subdomain_facet_assembly_2():
     "m, e, facets, fun",
     [
         (
-            MeshTri.load(MESH_PATH / 'interface.msh'),
+            MeshTri.load_gmsh(MESH_PATH / 'interface.msh'),
             ElementTriP1(),
             'interfacee',
             lambda m: m.p[1],
         ),
         (
-            MeshTet.load(MESH_PATH / 'cuubat.msh'),
+            MeshTet.load_gmsh(MESH_PATH / 'cuubat.msh'),
             ElementTetP1(),
             'interface',
             lambda m: m.p[0],
@@ -675,6 +675,7 @@ def test_oriented_gauss_integral(m, e):
         decimal=5,
     )
 
+@pytest.mark.filterwarnings("ignore:skfem.io.meshio:DeprecationWarning")
 @pytest.mark.parametrize(
     "m", [MeshLine1(), MeshTri(), MeshQuad(), MeshTet(), MeshHex()]
 )

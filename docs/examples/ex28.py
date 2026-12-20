@@ -68,7 +68,7 @@ kratio = 80. / (4.181 / 7.14)
 
 peclet = 357.
 
-mesh = Mesh.load(Path(__file__).parent / 'meshes' / 'ex28.msh')
+mesh = Mesh.load_gmsh(Path(__file__).parent / 'meshes' / 'ex28.msh')
 element = ElementTriP1()
 basis = {
     'heat': Basis(mesh, element),
