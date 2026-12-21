@@ -127,6 +127,24 @@ def face_tangential_moments(elem, vertices, basis, n, evaluate=None):
     return np.array(rows)
 
 
+def face_normal_moments(elem, vertices, basis, evaluate=None):
+    """Evaluate the moments of the normal component of a triangular face.
+
+    The normal component is tested against the barycentric coordinates of
+    ``vertices`` so that a reordering of the vertices permutes the moments
+    and changes their signs with the orientation of the normal.
+
+    """
+    evaluate = elem.lbasis if evaluate is None else evaluate
+    Y, W = _entity_quadrature(3, 2 * elem.maxdeg + 2)
+    w0 = elem.refdom.p[:, vertices[0]]
+    X = w0[:, None] + entity_tangents(elem.refdom, vertices) @ Y
+    n = entity_normal(elem.refdom, vertices)
+    F = np.array([n @ evaluate(X, i)[0] for i in basis])
+    lam = np.array([1. - Y[0] - Y[1], Y[0], Y[1]])
+    return (lam * W) @ F.T
+
+
 def interior_moments(elem, tests, order, basis, evaluate=None):
     """Evaluate the moments against the vector valued test functions
     ``tests(X)`` in the interior."""

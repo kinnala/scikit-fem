@@ -20,6 +20,8 @@ from skfem.element import (
     ElementQuadRT1,
     ElementQuadN1,
     ElementTetRT1,
+    ElementTetRT2,
+    ElementTetBDM1,
     ElementHexRT1,
     ElementTriHHJ0,
     ElementQuadS2,
@@ -750,6 +752,8 @@ def test_element_global_conditioning(m, e, fun):
         ElementTetP(4),
         ElementTetP(6),
         ElementTetN2(),
+        ElementTetRT2(),
+        ElementTetBDM1(),
         ElementHexN2(),
     ]
 )
@@ -1110,6 +1114,93 @@ def test_hcurl_3d_edge_moments(m, e):
 
 
 @pytest.mark.parametrize(
+    "m,e",
+    [(m, e)
+     for m in (MeshTet().refined(1), _permuted_tet(MeshTet().refined(1)))
+     for e in (ElementTetRT2(), ElementTetBDM1())]
+)
+def test_tet_hdiv_face_moments(m, e):
+    """The facet DOFs are the moments of the normal component against the
+    barycentric coordinates of the facet vertices, using the vertices and
+    the normal in the order of increasing global vertex indices."""
+    x = np.random.default_rng(0).random(Basis(m, e).N)
+    P = e.refdom.p
+    Y, W = get_quadrature(RefTri, 6)
+    W = W / np.sum(W)
+    lam = np.array([1. - Y[0] - Y[1], Y[0], Y[1]])
+    for k, f in enumerate(e.refdom.facets):
+        g = m.t[f]
+        order = np.argsort(g, axis=0)
+        for state in set(map(tuple, order.T)):
+            elements = np.nonzero(np.all(order.T == state, axis=1))[0]
+            v = [f[i] for i in state]
+            X = P[:, [v[0]]] + (P[:, v[1:]] - P[:, [v[0]]]) @ Y
+            basis = Basis(m, e, quadrature=(X, W), elements=elements)
+            gv = m.t[v][:, elements]
+            n = np.cross(m.p[:, gv[1]] - m.p[:, gv[0]],
+                         m.p[:, gv[2]] - m.p[:, gv[0]], axis=0)
+            un = np.einsum('ieq,ie->eq', np.asarray(basis.interpolate(x)), n)
+            for j in range(3):
+                assert_allclose(
+                    un @ (lam[j] * W),
+                    x[basis.element_dofs[k * e.facet_dofs + j]],
+                    atol=1e-11)
+
+
+@pytest.mark.parametrize("e", [ElementTetRT2(), ElementTetBDM1()])
+def test_tet_hdiv_divergence(e):
+    """The divergence matches central finite differences."""
+    X = np.array([[.1, .2, .3, .15],
+                  [.2, .1, .25, .3],
+                  [.3, .4, .1, .2]])
+    eps = 1e-6
+    for i in range(len(e.doflocs)):
+        _, div = e.lbasis(X, i)
+        fd = sum((e.lbasis(X + eps * np.eye(3)[:, [c]], i)[0][c]
+                  - e.lbasis(X - eps * np.eye(3)[:, [c]], i)[0][c])
+                 / (2. * eps) for c in range(3))
+        assert_allclose(fd, div, atol=1e-6 * max(1., np.abs(div).max()))
+
+
+@pytest.mark.parametrize(
+    "e,fun",
+    [
+        (e, lambda x: np.array([1. + x[1], x[0] * 0. + 2., x[2] - x[0]]))
+        for e in (ElementTetRT2(), ElementTetBDM1())
+    ]
+    + [
+        (ElementTetRT2(),
+         lambda x: np.array([x[0] * x[1], x[1] * x[1], x[2] * x[1]])),
+        (ElementTetRT2(),
+         lambda x: np.array([x[0] * (1. - x[2]), x[1] * (1. - x[2]),
+                             x[2] * (1. - x[2])])),
+    ]
+)
+def test_tet_hdiv_space(e, fun):
+    """The space of ElementTetBDM1 contains the vector valued linear
+    polynomials and the space of ElementTetRT2 also the position vector
+    times the linear polynomials."""
+    basis = Basis(_permuted_tet(MeshTet().refined(1)), e, intorder=6)
+    u = basis.interpolate(basis.project(fun))
+    assert_allclose(np.asarray(u), fun(basis.global_coordinates()),
+                    atol=1e-11)
+
+
+@pytest.mark.parametrize("e", [ElementTetRT2(), ElementTetBDM1()])
+def test_tet_hdiv_doflocs(e):
+    """The elements sharing a facet DOF map it to the same location."""
+    m = _permuted_tet(MeshTet().refined(1))
+    basis = Basis(m, e)
+    src = e._dof_sources(m)
+    assert src is not None
+    local = m.mapping().F(e.doflocs[src].transpose(2, 1, 0))
+    for i in range(basis.element_dofs.shape[0]):
+        assert_allclose(local[:, :, i],
+                        basis.doflocs[:, basis.element_dofs[i]],
+                        atol=1e-12)
+
+
+@pytest.mark.parametrize(
     "e",
     [ElementTetN1(), ElementTetN2(), ElementHexN1(), ElementHexN2()]
 )
@@ -1362,6 +1453,10 @@ _TRI_CONFORMING = [
         (_permuted_tet(MeshTet().refined(1)), ElementTetRT1()),
         (_permuted_tet(MeshTet().refined(1)), ElementTetN1()),
         (_permuted_tet(MeshTet().refined(1)), ElementTetN2()),
+        (MeshTet().refined(1), ElementTetRT2()),
+        (_permuted_tet(MeshTet().refined(1)), ElementTetRT2()),
+        (MeshTet().refined(1), ElementTetBDM1()),
+        (_permuted_tet(MeshTet().refined(1)), ElementTetBDM1()),
         (_permuted_hex(MeshHex().refined(1)), ElementHexRT1()),
         (_permuted_hex(MeshHex().refined(1), proper=False), ElementHexRT1()),
         (_permuted_hex(MeshHex().refined(1), proper=False), ElementHexN1()),
