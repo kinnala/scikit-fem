@@ -1173,15 +1173,17 @@ _CFLAGS = ['-O3', '-fno-math-errno', '-fPIC', '-shared', '-std=c99',
            '-pthread']
 
 
-def compile_source(source: str, recompile: bool = False) -> ctypes.CDLL:
+def compile_source(source: str, recompile: bool = False,
+                   cflags: Tuple[str, ...] = ()) -> ctypes.CDLL:
     """Compile C source into a shared library (cached by hash) and load.
 
     The hash covers the source, the compiler and its flags.
 
     """
     cc = os.environ.get('CC', 'cc')
+    flags = _CFLAGS + list(cflags)
     digest = hashlib.sha256(
-        "\n".join([cc] + _CFLAGS + [source]).encode('utf-8')
+        "\n".join([cc] + flags + [source]).encode('utf-8')
     ).hexdigest()[:32]
     if digest in _libraries and not recompile:
         return _libraries[digest]
@@ -1192,10 +1194,10 @@ def compile_source(source: str, recompile: bool = False) -> ctypes.CDLL:
             out = os.path.join(tmp, 'kernel.so')
             with open(src, 'w') as f:
                 f.write(source)
-            cmd = [cc] + _CFLAGS + [src, '-o', out, '-lm']
+            cmd = [cc] + flags + [src, '-o', out, '-lm']
             res = subprocess.run(cmd, capture_output=True, text=True)
             if res.returncode != 0:
-                raise RuntimeError("Compiling the form failed:\n"
+                raise RuntimeError("Compiling the C source failed:\n"
                                    + res.stderr)
             os.replace(out, libpath)  # atomic, safe for concurrent builds
     lib = ctypes.CDLL(libpath)
