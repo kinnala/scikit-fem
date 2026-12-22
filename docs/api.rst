@@ -197,6 +197,8 @@ Module: skfem.element
     ElementTetP2
     ElementTetP
     ElementTetRT1
+    ElementTetRT2
+    ElementTetBDM1
     ElementTetN1
     ElementTetN2
     ElementTetMini

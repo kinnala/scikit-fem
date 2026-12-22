@@ -16,6 +16,7 @@ from skfem.element import (ElementQuad1, ElementQuadS2, ElementHex1,
                            ElementDG, ElementTriHermite, ElementTriRT1,
                            ElementTriRT2, ElementTriBDM1,
                            ElementQuadRT1, ElementTetRT1, ElementHexRT1,
+                           ElementTetRT2, ElementTetBDM1,
                            ElementTriN1, ElementTriP0, ElementTetN1,
                            ElementQuadN1, ElementQuad0, ElementTriN2,
                            ElementTriHHJ1, ElementWedge1,
@@ -703,6 +704,10 @@ def test_hdiv_boundary_integration(basis):
     [
         Basis(MeshTet().refined(3).with_defaults(),
               ElementTetRT1()),
+        Basis(MeshTet().refined(2).with_defaults(),
+              ElementTetRT2()),
+        Basis(MeshTet().refined(2).with_defaults(),
+              ElementTetBDM1()),
         Basis(MeshHex().refined(3).with_defaults(),
               ElementHexRT1()),
     ]
