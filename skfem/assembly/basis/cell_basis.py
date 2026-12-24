@@ -149,7 +149,8 @@ class CellBasis(AbstractBasis):
 
     def refinterp(self,
                   y: ndarray,
-                  nrefs: int = 1) -> Tuple[Mesh, ndarray]:
+                  nrefs: int = 1,
+                  Nrefs: Optional[int] = None) -> Tuple[Mesh, ndarray]:
         """Refine and interpolate (for plotting).
 
         Thin wrapper around :func:`skfem.visuals.data.sample` which returns
@@ -160,6 +161,11 @@ class CellBasis(AbstractBasis):
 
         """
         from ...visuals.data import sample
+        if Nrefs is not None:
+            warn("The keyword argument Nrefs is deprecated and will be "
+                 "removed in scikit-fem 14.0.0. Use nrefs instead.",
+                 DeprecationWarning, stacklevel=2)
+            nrefs = Nrefs
         # in 1D, shrinking the reference points makes sorting preserve
         # correct order of duplicate nodes in skfem.visuals.matplotlib
         data = sample(self, y, nrefs=nrefs, _shrink=self.mesh.dim() == 1)

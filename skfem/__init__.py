@@ -10,10 +10,6 @@ from skfem.mapping import *  # noqa
 from skfem.element import *  # noqa
 from skfem.utils import *  # noqa
 from skfem.distributed import distribute, allreduce  # noqa
-# removed names, kept importable for their migration messages
-from skfem.assembly import ExteriorFacetBasis  # noqa
-from skfem.element import (ElementVectorH1, ElementTriDG,  # noqa
-                           ElementQuadDG, ElementHexDG, ElementTetDG)
 
 from skfem.assembly import __all__ as all_assembly
 from skfem.mesh import __all__ as all_mesh

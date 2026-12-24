@@ -8,7 +8,7 @@ elements.
 
 """
 from typing import Type, Dict
-from skfem.generic_utils import Removed, deprecated_alias
+from skfem.generic_utils import deprecated_alias
 from .discrete_field import DiscreteField
 from .element import Element
 from .element_h1 import ElementH1
@@ -67,23 +67,6 @@ BOUNDARY_ELEMENT_MAP: Dict[Type[Element], Type[Element]] = {
     ElementHex1DG: ElementQuad1,
 }
 
-# removed aliases, kept importable for their migration messages
-ElementVectorH1 = Removed(
-    "skfem.ElementVectorH1", version="13.0.0",
-    message="Use ElementVector instead of ElementVectorH1.")
-ElementTriDG = Removed(
-    "skfem.ElementTriDG", version="13.0.0",
-    message="Use ElementDG instead of ElementTriDG.")
-ElementQuadDG = Removed(
-    "skfem.ElementQuadDG", version="13.0.0",
-    message="Use ElementDG instead of ElementQuadDG.")
-ElementHexDG = Removed(
-    "skfem.ElementHexDG", version="13.0.0",
-    message="Use ElementDG instead of ElementHexDG.")
-ElementTetDG = Removed(
-    "skfem.ElementTetDG", version="13.0.0",
-    message="Use ElementDG instead of ElementTetDG.")
-
 # aliases
 ElementTriMini = ElementTriP1B
 ElementTriCCR = ElementTriP2B
@@ -97,6 +80,16 @@ ElementQuadRT0 = deprecated_alias(ElementQuadRT1, "ElementQuadRT0",
                                   "ElementQuadRT1", "14.0.0")
 ElementTetRT0 = deprecated_alias(ElementTetRT1, "ElementTetRT0",
                                  "ElementTetRT1", "14.0.0")
+ElementVectorH1 = deprecated_alias(ElementVector, "ElementVectorH1",
+                                   "ElementVector", "14.0.0")
+ElementTriDG = deprecated_alias(ElementDG, "ElementTriDG",
+                                "ElementDG", "14.0.0")
+ElementQuadDG = deprecated_alias(ElementDG, "ElementQuadDG",
+                                 "ElementDG", "14.0.0")
+ElementTetDG = deprecated_alias(ElementDG, "ElementTetDG",
+                                "ElementDG", "14.0.0")
+ElementHexDG = deprecated_alias(ElementDG, "ElementHexDG",
+                                "ElementDG", "14.0.0")
 
 
 __all__ = [
@@ -191,4 +184,9 @@ __all__ = [
     "ElementLineBubble",
     "ElementWedge1",
     "ElementHexC1",
+    "ElementVectorH1",
+    "ElementTriDG",
+    "ElementQuadDG",
+    "ElementTetDG",
+    "ElementHexDG",
 ]

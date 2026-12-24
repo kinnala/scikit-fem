@@ -234,6 +234,23 @@ class DofsView:
     def __getattr__(self, attr):
         return getattr(self.obj, attr)
 
+    def __or__(self, other):
+        warnings.warn("Combining DofsView objects using | or + is deprecated "
+                      "and will be removed in scikit-fem 14.0.0. Pass several "
+                      "facet sets to get_dofs, e.g., "
+                      "basis.get_dofs(['left', 'right']), or use "
+                      "numpy.union1d.",
+                      DeprecationWarning, stacklevel=2)
+        return replace(
+            self,
+            nodal_ix=np.union1d(self.nodal_ix, other.nodal_ix),
+            facet_ix=np.union1d(self.facet_ix, other.facet_ix),
+            edge_ix=np.union1d(self.edge_ix, other.edge_ix),
+            interior_ix=np.union1d(self.interior_ix, other.interior_ix),
+        )
+
+    __add__ = __or__
+
 
 class Dofs:
     """An object containing a set of degree-of-freedom indices."""

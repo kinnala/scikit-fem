@@ -239,24 +239,24 @@ with respect to documented and/or tested features.
 - Deprecated: `COOData.solve`, instead use `solve` with `solver_iter_cg`, e.g., `solve(*condense(A, b, D=D), solver=solver_iter_cg())`
 - Deprecated: `Form.coo_data`, superseded by `Form.elemental`
 - Deprecated: `CellBasis.with_elements`, instead initialize a new basis, e.g., `Basis(basis.mesh, basis.elem, elements=elements)`
-- Deprecated: The aliases `InteriorBasis` (use `Basis`), `BoundaryFacetBasis` (use `FacetBasis`), `ElementTetN0` (use `ElementTetN1`), `ElementTriRT0` (use `ElementTriRT1`), `ElementQuadRT0` (use `ElementQuadRT1`) and `ElementTetRT0` (use `ElementTetRT1`) now emit a `DeprecationWarning` when instantiated, due for removal in 14.0.0
+- Deprecated: The aliases `InteriorBasis` (use `Basis`), `BoundaryFacetBasis` (use `FacetBasis`), `ElementTetN0` (use `ElementTetN1`), `ElementTriRT0` (use `ElementTriRT1`), `ElementQuadRT0` (use `ElementQuadRT1`), `ElementTetRT0` (use `ElementTetRT1`), `ExteriorFacetBasis` (use `FacetBasis`), `ElementVectorH1` (use `ElementVector`), `ElementTriDG`, `ElementQuadDG`, `ElementTetDG` and `ElementHexDG` (use `ElementDG`) now emit a `DeprecationWarning` when instantiated, due for removal in 14.0.0
 - Deprecated: `skfem.utils.projection` now emits a `DeprecationWarning`, superseded by `Basis.project`, due for removal in 14.0.0
+- Deprecated: Passing `dict` to `Basis.get_dofs` or `Basis.complement_dofs`, instead call `get_dofs` separately for each boundary, due for removal in 14.0.0
+- Deprecated: Merging `DofsView` objects via `+` and `|`, instead pass several facet sets to `Basis.get_dofs` or use `numpy.union1d`, due for removal in 14.0.0
+- Deprecated: The `Nrefs` keyword argument of `CellBasis.refinterp` (use `nrefs`), due for removal in 14.0.0
 - Changed: `BilinearForm.assemble` no longer calls `eliminate_zeros`, i.e. explicit zeros are now kept in the resulting matrix
-- Changed: `skfem.autodiff` was rewritten using built-in forward-mode dual number AD without the JAX dependency
+- Changed: `skfem.autodiff` was rewritten using built-in forward-mode dual number AD without the JAX dependency; `jax.numpy` functions no longer work inside the forms and must be replaced by the corresponding `numpy` functions, e.g., `jnp.sqrt` by `np.sqrt`
 - Changed: `ElementVector` and `ElementComposite` are optimized via `BlockArray` and `BlockDiscreteField` that avoid storing explicit zeros
 - Changed: Accessing `Mesh.subdomains` or `Mesh.boundaries` with nonexisting tag will now raise `TagKeyError`
-- Changed: `Mesh.__add__` no more removes duplicate nodes (use explicit `Mesh.remove_duplicate_nodes()`)
+- Changed: `Mesh.subdomains` and `Mesh.boundaries` are now empty dictionaries instead of `None` if there are no tags, i.e. replace `if mesh.boundaries is None` by `if not mesh.boundaries`
+- Changed: `Mesh.__add__` no more removes duplicate nodes (use explicit `Mesh.remove_duplicate_nodes()`); a warning is given if the joined meshes have common nodes
 - Changed: The DOFs of the edges/facets of H(div)/H(curl) elements are oriented differently; the DOFs of H(div) elements may change sign compared to the previous versions
 - Removed: `Element.orient` and its overrides in `ElementHdiv` and `ElementHcurl`; the orientation is now part of the basis
 - Removed: Support for Python 3.10.
 - Removed: Obsolete projection function `skfem.utils.project`, replaced by `Basis.project`
 - Removed: Dysfunctional visualization package `skfem.visuals.glvis`
 - Removed: The deprecated `FacetBasis.trace` method
-- Removed: Passing `dict` to `Basis.get_dofs` (and `dict` input to `Basis.complement_dofs`), deprecated since 5.0.0; call `get_dofs` separately for each boundary instead
-- Removed: Element aliases kept for backwards compatibility: `ElementVectorH1` (use `ElementVector`), `ElementTriDG`, `ElementQuadDG`, `ElementTetDG` and `ElementHexDG` (use `ElementDG`)
-- Removed: The basis alias `ExteriorFacetBasis` (use `FacetBasis`)
 - Removed: Passing lists of `DiscreteField` as keyword arguments to `Form.assemble`, deprecated earlier; use `Basis.interpolate` instead
-- Removed: The deprecated `Nrefs` keyword argument of `CellBasis.refinterp` (use `nrefs`)
 - Fixed: The uniform (and adaptive) refinement of all mesh types now keep the tags
 - Fixed: The orientation of `OrientedBoundary` is now preserved in `Mesh.refined` etc.
 - Fixed: `ElementQuadP` and `ElementTriP` now work with any mesh orientation

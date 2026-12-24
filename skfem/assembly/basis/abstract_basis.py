@@ -1,4 +1,5 @@
 import logging
+import warnings
 from typing import Any, List, Optional, Tuple, Type, Union
 
 import numpy as np
@@ -126,6 +127,12 @@ class AbstractBasis:
         return self._element_dofs
 
     def complement_dofs(self, *D):
+        if isinstance(D[0], dict):
+            warnings.warn("Passing dict to complement_dofs is deprecated and "
+                          "will be removed in scikit-fem 14.0.0. Pass the "
+                          "DOFs as separate arguments instead.",
+                          DeprecationWarning, stacklevel=2)
+            D = tuple(D[0][key].all() for key in D[0])
         return np.setdiff1d(np.arange(self.N), np.concatenate(D))
 
     def get_dofs(self,
@@ -242,6 +249,13 @@ class AbstractBasis:
             vertices are returned.
 
         """
+        if isinstance(facets, dict):
+            warnings.warn("Passing dict to get_dofs is deprecated and will "
+                          "be removed in scikit-fem 14.0.0. Call get_dofs "
+                          "separately for each boundary instead.",
+                          DeprecationWarning, stacklevel=2)
+            return {k: self.get_dofs(facets[k], skip=skip) for k in facets}
+
         if elements is not None:
             elements = self.mesh.normalize_elements(elements)
             return self.dofs.get_element_dofs(elements,
