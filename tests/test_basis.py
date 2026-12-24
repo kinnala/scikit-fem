@@ -740,8 +740,8 @@ def test_composite_basis_different_elements():
     """Basis * Basis with different elements agrees with ElementComposite."""
     from skfem import Basis, ElementVector
     from skfem.helpers import ddot, div
-    from skfem.autodiff import NonlinearForm
-    import skfem.autodiff.helpers as ad
+    from skfem.ad import NonlinearForm
+    import skfem.helpers as ad
 
     m = MeshTri().refined(2)
     ub = Basis(m, ElementVector(ElementTriP2()), intorder=4)
@@ -779,8 +779,8 @@ def test_composite_basis_different_elements():
 def test_composite_basis_equal_dofnum():
     """Bases combined with @ share the DOFs."""
     from skfem import Basis
-    from skfem.autodiff import NonlinearForm
-    import skfem.autodiff.helpers as ad
+    from skfem.ad import NonlinearForm
+    import skfem.helpers as ad
 
     m = MeshTri().refined(2)
     b1, b2 = Basis(m, ElementTriP1()), Basis(m, ElementTriP1())

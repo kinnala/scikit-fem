@@ -8,10 +8,9 @@ from skfem.generic_utils import deprecated_alias
 
 # aliases
 Basis = CellBasis
+InteriorBasis = CellBasis
 
 # deprecated aliases, warn on instantiation
-InteriorBasis = deprecated_alias(CellBasis, "InteriorBasis", "Basis",
-                                 "14.0.0")
 BoundaryFacetBasis = deprecated_alias(FacetBasis, "BoundaryFacetBasis",
                                       "FacetBasis", "14.0.0")
 ExteriorFacetBasis = deprecated_alias(FacetBasis, "ExteriorFacetBasis",

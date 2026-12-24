@@ -1371,3 +1371,12 @@ def test_meshline_adaptive_refine_keeps_subdomains():
                                m.elements_satisfying(cond))
         # element orientation is kept
         assert (m.p[0, m.t[1]] > m.p[0, m.t[0]]).all()
+
+
+def test_untagged_mesh_has_no_tags():
+    for m in (MeshTri(), MeshTri().refined(1), MeshTet()):
+        assert m.boundaries is None
+        assert m.subdomains is None
+    m = MeshTri().with_defaults()
+    assert set(m.boundaries) == {'left', 'right', 'bottom', 'top'}
+    assert m.subdomains is None

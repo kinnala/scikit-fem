@@ -50,10 +50,10 @@ import logging
 from typing import Any
 from itertools import product
 
-from .basis import (Basis, CellBasis, FacetBasis, InteriorFacetBasis,
-                    EdgeBasis, SkeletonBasis)
+from .basis import (Basis, CellBasis, InteriorBasis, FacetBasis,
+                    InteriorFacetBasis, EdgeBasis, SkeletonBasis)
 # deprecated aliases, warn on instantiation
-from .basis import InteriorBasis, BoundaryFacetBasis, ExteriorFacetBasis
+from .basis import BoundaryFacetBasis, ExteriorFacetBasis
 from .dofs import Dofs, DofsView
 from .form import Form, TrilinearForm, BilinearForm, LinearForm, Functional
 

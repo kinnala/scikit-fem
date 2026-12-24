@@ -274,6 +274,17 @@ Function: allreduce
 
 .. autofunction:: skfem.distributed.allreduce
 
+Module: skfem.ad
+================
+
+.. automodule:: skfem.ad
+
+Class: NonlinearForm
+--------------------
+
+.. autoclass:: skfem.ad.NonlinearForm
+   :members: assemble, elemental
+
 Module: skfem.helpers
 =====================
 

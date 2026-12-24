@@ -93,11 +93,11 @@ class Mesh:
 
     @property
     def subdomains(self):
-        return self._subdomains
+        return self._subdomains or None
 
     @property
     def boundaries(self):
-        return self._boundaries
+        return self._boundaries or None
 
     @property
     def paths(self):

@@ -78,9 +78,9 @@ def deprecated_alias(target, name, replacement, version):
     target
         The class to alias.
     name
-        The deprecated name, e.g., ``"InteriorBasis"``.
+        The deprecated name, e.g., ``"BoundaryFacetBasis"``.
     replacement
-        The name of the preferred public alternative, e.g., ``"Basis"``.
+        The name of the preferred public alternative, e.g., ``"FacetBasis"``.
     version
         The planned removal version.
 

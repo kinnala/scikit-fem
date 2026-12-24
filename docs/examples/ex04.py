@@ -9,8 +9,8 @@ A cylinder (m1) is pressed against an elastic block (m2):
 
 """
 from skfem import *
-from skfem.autodiff import *
-from skfem.autodiff.helpers import *
+from skfem.ad import *
+from skfem.helpers import *
 from skfem.supermeshing import mortar_quadrature
 from skfem.models.elasticity import lame_parameters
 import numpy as np
