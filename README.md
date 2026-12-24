@@ -231,6 +231,7 @@ with respect to documented and/or tested features.
 - Added: `Mesh.distributed` (and `skfem.distributed.distribute`) for distributed assembly and solve using petsc4py (see ex53 and ex54)
 - Added: `solver_petsc` for using PETSc linear solvers, see ex52
 - Added: `BilinearForm.assemble_blocks` and `elemental_blocks` to create the blocks of `ElementComposite`, e.g., mixed systems
+- Added: `skfem.ad` for linearizing nonlinear forms using built-in forward-mode dual number AD without the JAX dependency; use together with `skfem.helpers` and `numpy` functions
 - Deprecated: `Dofs.decompose`, `Dofs.l2g`, `Dofs.loc` and the `dofs` argument of `COOData.topetsc`, superseded by `Mesh.distributed`, due for removal in 14.0.0
 - Deprecated: `Mesh.load`, `Mesh.save` and `skfem.io.meshio` (`from_meshio`, `to_meshio`, `from_file`, `to_file`), superseded by `Mesh.load_gmsh/save_gmsh/load_vtk/save_vtk` or meshio used directly, due for removal in 14.0.0
 - Deprecated: `MeshWedge1` (and `MeshWedge`), `ElementWedge1` and the extrusion `MeshTri1 * MeshLine1`, due for removal in 14.0.0
@@ -239,24 +240,23 @@ with respect to documented and/or tested features.
 - Deprecated: `COOData.solve`, instead use `solve` with `solver_iter_cg`, e.g., `solve(*condense(A, b, D=D), solver=solver_iter_cg())`
 - Deprecated: `Form.coo_data`, superseded by `Form.elemental`
 - Deprecated: `CellBasis.with_elements`, instead initialize a new basis, e.g., `Basis(basis.mesh, basis.elem, elements=elements)`
-- Deprecated: The aliases `InteriorBasis` (use `Basis`), `BoundaryFacetBasis` (use `FacetBasis`), `ElementTetN0` (use `ElementTetN1`), `ElementTriRT0` (use `ElementTriRT1`), `ElementQuadRT0` (use `ElementQuadRT1`) and `ElementTetRT0` (use `ElementTetRT1`) now emit a `DeprecationWarning` when instantiated, due for removal in 14.0.0
+- Deprecated: The aliases `BoundaryFacetBasis` (use `FacetBasis`), `ElementTetN0` (use `ElementTetN1`), `ElementTriRT0` (use `ElementTriRT1`), `ElementQuadRT0` (use `ElementQuadRT1`), `ElementTetRT0` (use `ElementTetRT1`), `ExteriorFacetBasis` (use `FacetBasis`), `ElementVectorH1` (use `ElementVector`), `ElementTriDG`, `ElementQuadDG`, `ElementTetDG` and `ElementHexDG` (use `ElementDG`) now emit a `DeprecationWarning` when instantiated, due for removal in 14.0.0
+- Deprecated: `skfem.autodiff` (and `skfem.autodiff.helpers`) which requires JAX, superseded by `skfem.ad` and `skfem.helpers`, due for removal in 14.0.0
 - Deprecated: `skfem.utils.projection` now emits a `DeprecationWarning`, superseded by `Basis.project`, due for removal in 14.0.0
+- Deprecated: Passing `dict` to `Basis.get_dofs` or `Basis.complement_dofs`, instead call `get_dofs` separately for each boundary, due for removal in 14.0.0
+- Deprecated: Merging `DofsView` objects via `+` and `|`, instead pass several facet sets to `Basis.get_dofs` or use `numpy.union1d`, due for removal in 14.0.0
+- Deprecated: The `Nrefs` keyword argument of `CellBasis.refinterp` (use `nrefs`), due for removal in 14.0.0
 - Changed: `BilinearForm.assemble` no longer calls `eliminate_zeros`, i.e. explicit zeros are now kept in the resulting matrix
-- Changed: `skfem.autodiff` was rewritten using built-in forward-mode dual number AD without the JAX dependency
 - Changed: `ElementVector` and `ElementComposite` are optimized via `BlockArray` and `BlockDiscreteField` that avoid storing explicit zeros
-- Changed: Accessing `Mesh.subdomains` or `Mesh.boundaries` with nonexisting tag will now raise `TagKeyError`
-- Changed: `Mesh.__add__` no more removes duplicate nodes (use explicit `Mesh.remove_duplicate_nodes()`)
+- Changed: Accessing `Mesh.subdomains` or `Mesh.boundaries` with nonexisting tag will now raise `TagKeyError`, given that the mesh has at least one tag
+- Changed: `Mesh.__add__` no more removes duplicate nodes (use explicit `Mesh.remove_duplicate_nodes()`); a warning is given if the joined meshes have common nodes
 - Changed: The DOFs of the edges/facets of H(div)/H(curl) elements are oriented differently; the DOFs of H(div) elements may change sign compared to the previous versions
 - Removed: `Element.orient` and its overrides in `ElementHdiv` and `ElementHcurl`; the orientation is now part of the basis
 - Removed: Support for Python 3.10.
 - Removed: Obsolete projection function `skfem.utils.project`, replaced by `Basis.project`
 - Removed: Dysfunctional visualization package `skfem.visuals.glvis`
 - Removed: The deprecated `FacetBasis.trace` method
-- Removed: Passing `dict` to `Basis.get_dofs` (and `dict` input to `Basis.complement_dofs`), deprecated since 5.0.0; call `get_dofs` separately for each boundary instead
-- Removed: Element aliases kept for backwards compatibility: `ElementVectorH1` (use `ElementVector`), `ElementTriDG`, `ElementQuadDG`, `ElementTetDG` and `ElementHexDG` (use `ElementDG`)
-- Removed: The basis alias `ExteriorFacetBasis` (use `FacetBasis`)
 - Removed: Passing lists of `DiscreteField` as keyword arguments to `Form.assemble`, deprecated earlier; use `Basis.interpolate` instead
-- Removed: The deprecated `Nrefs` keyword argument of `CellBasis.refinterp` (use `nrefs`)
 - Fixed: The uniform (and adaptive) refinement of all mesh types now keep the tags
 - Fixed: The orientation of `OrientedBoundary` is now preserved in `Mesh.refined` etc.
 - Fixed: `ElementQuadP` and `ElementTriP` now work with any mesh orientation
@@ -270,6 +270,7 @@ with respect to documented and/or tested features.
 - Fixed: `MeshTet` quadrature rules for `intorder>=5` were accurate only up to `intorder - 1`
 - Fixed: `ElementGlobal` power basis is now defined in scaled coordinates to improve conditioning
 - Fixed: `COOData.tolocal` returned incorrect local matrices for unsymmetric forms
+- Fixed: `skfem.helpers.det` and `skfem.helpers.inv` returned zeros for 1 x 1 matrices
 - Fixed: `dofnames` of `ElementComposite` and `ElementDG` were mislabeled in some cases
 
 ### [12.0.2] - 2026-06-05

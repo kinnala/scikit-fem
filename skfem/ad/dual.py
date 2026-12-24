@@ -369,7 +369,7 @@ class Dual:
     def __array__(self, *args, **kwargs):
         raise TypeError("Cannot convert Dual to ndarray: the operation "
                         "would lose the derivatives.  Use NumPy functions "
-                        "or skfem.autodiff.helpers instead.")
+                        "or skfem.helpers instead.")
 
     def zeros(self):
         return np.zeros_like(self.val)

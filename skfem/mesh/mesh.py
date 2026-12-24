@@ -93,16 +93,16 @@ class Mesh:
 
     @property
     def subdomains(self):
-        return self._subdomains
+        return self._subdomains or None
 
     @property
     def boundaries(self):
-        return self._boundaries
+        return self._boundaries or None
 
     @property
     def paths(self):
         """Named paths, i.e. subsets of edges, of a 3D mesh."""
-        return self._paths
+        return self._paths or None
 
     @property
     def facets(self):
@@ -1096,11 +1096,34 @@ class Mesh:
             ]
         raise NotImplementedError
 
+    def _shares_nodes(self, other) -> bool:
+        """Check if two meshes have common nodes, up to 8 decimals."""
+        p1, p2 = self.p.round(decimals=8), other.p.round(decimals=8)
+        if (np.any(p1.max(axis=1) < p2.min(axis=1))
+                or np.any(p2.max(axis=1) < p1.min(axis=1))):
+            # disjoint bounding boxes
+            return False
+        _, ix = np.unique(np.hstack((p1, p2)), axis=1, return_inverse=True)
+        ix = ix.flatten()
+        n = p1.shape[1]
+        return len(np.intersect1d(ix[:n], ix[n:])) > 0
+
     def __add__(self, other):
-        """Join two meshes."""
+        """Join two meshes.
+
+        The duplicate nodes are kept, i.e. the parts are not connected; use
+        :meth:`~skfem.mesh.Mesh.remove_duplicate_nodes` to merge the nodes.
+
+        """
         cls = type(self)
         if not isinstance(other, cls):
             raise TypeError("Can only join meshes with same type.")
+        if self._shares_nodes(other):
+            warnings.warn("The joined meshes have common nodes which are no "
+                          "longer merged since scikit-fem 13.0.0, i.e. the "
+                          "parts are not connected. To connect them, use "
+                          "(m1 + m2).remove_duplicate_nodes().",
+                          UserWarning, stacklevel=2)
         p = np.hstack((self.p, other.p))
         t = np.hstack((self.dofs.element_dofs,
                        other.dofs.element_dofs + self.doflocs.shape[1]))
@@ -1537,7 +1560,7 @@ class Mesh:
         >>> m2 = m1.mirrored((1, 0, 0))
         >>> m3 = m1.mirrored((0, 1, 0))
         >>> m4 = m1.mirrored((0, 0, 1))
-        >>> m = m1 + m2 + m3 + m4
+        >>> m = (m1 + m2 + m3 + m4).remove_duplicate_nodes()
         >>> (m.nvertices, m.nelements)
         (20, 20)
 
@@ -2170,7 +2193,7 @@ class Mesh:
             return self.edges_satisfying(edges)
         if isinstance(edges, str):
             # assume string is the label of a path in the mesh
-            return self.paths[edges]
+            return self._paths[edges]
         raise NotImplementedError
 
     def normalize_elements(self, elements) -> ndarray:

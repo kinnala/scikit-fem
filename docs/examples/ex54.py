@@ -12,8 +12,8 @@ This example requires petsc4py, mpi4py and pymetis.
 
 """
 from skfem import *
-from skfem.autodiff import *
-from skfem.autodiff.helpers import *
+from skfem.ad import *
+from skfem.helpers import *
 import numpy as np
 
 

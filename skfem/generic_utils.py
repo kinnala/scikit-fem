@@ -69,17 +69,18 @@ def deprecated_alias(target, name, replacement, version):
     The alias can be imported, and also star-imported, without warnings.
     Instantiating it emits a ``DeprecationWarning`` and returns an instance
     of ``target`` itself, so the resulting objects are indistinguishable
-    from those created through ``target``.  Subclassing the alias works,
-    and instantiating such subclasses also emits the warning.
+    from those created through ``target``.  Consequently, ``isinstance``
+    and ``issubclass`` treat the alias as ``target``.  Subclassing the alias
+    works, and instantiating such subclasses also emits the warning.
 
     Parameters
     ----------
     target
         The class to alias.
     name
-        The deprecated name, e.g., ``"InteriorBasis"``.
+        The deprecated name, e.g., ``"BoundaryFacetBasis"``.
     replacement
-        The name of the preferred public alternative, e.g., ``"Basis"``.
+        The name of the preferred public alternative, e.g., ``"FacetBasis"``.
     version
         The planned removal version.
 
@@ -94,7 +95,19 @@ def deprecated_alias(target, name, replacement, version):
             return target(*args, **kwargs)
         return super(alias, cls).__new__(cls)
 
-    alias = type(name, (target,), {
+    class AliasMeta(type(target)):
+
+        def __instancecheck__(cls, obj):
+            if cls is alias:
+                return isinstance(obj, target)
+            return super().__instancecheck__(obj)
+
+        def __subclasscheck__(cls, sub):
+            if cls is alias:
+                return issubclass(sub, target)
+            return super().__subclasscheck__(sub)
+
+    alias = AliasMeta(name, (target,), {
         "__new__": __new__,
         "__module__": target.__module__,
         "__doc__": f"Deprecated alias of :class:`{replacement}`.",

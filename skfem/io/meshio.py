@@ -74,7 +74,11 @@ def _from_meshio(m,
                  out=None,
                  int_data_to_sets=False,
                  force_meshio_type=None,
-                 ignore_orientation=False):
+                 ignore_orientation=False,
+                 ignore_interior_facets=False):
+
+    if ignore_interior_facets:
+        logger.warning("kwarg ignore_interior_facets is unused.")
 
     cells = m.cells_dict
     meshio_type = None
