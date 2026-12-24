@@ -100,7 +100,7 @@ Class: CellBasis
 .. autoclass:: skfem.assembly.Basis
 
 .. autoclass:: skfem.assembly.CellBasis
-   :members: __init__, interpolate, interpolate_multiple, project, boundary, skeleton
+   :members: __init__, interpolate, interpolate_multiple, project, boundary
 
 
 Class: FacetBasis
@@ -120,12 +120,6 @@ Class: EdgeBasis
 
 .. autoclass:: skfem.assembly.EdgeBasis
    :members: __init__
-
-Class: SkeletonBasis
-********************
-
-.. autoclass:: skfem.assembly.SkeletonBasis
-   :members: __init__, split_bases, split, get_dofs
 
 
 Abstract class: Form

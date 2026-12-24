@@ -51,7 +51,7 @@ from typing import Any
 from itertools import product
 
 from .basis import (Basis, CellBasis, InteriorBasis, FacetBasis,
-                    InteriorFacetBasis, EdgeBasis, SkeletonBasis)
+                    InteriorFacetBasis, EdgeBasis)
 # deprecated aliases, warn on instantiation
 from .basis import BoundaryFacetBasis, ExteriorFacetBasis
 from .dofs import Dofs, DofsView
@@ -112,7 +112,6 @@ __all__ = [
     "FacetBasis",
     "InteriorFacetBasis",
     "EdgeBasis",
-    "SkeletonBasis",
     "InteriorBasis",
     "BoundaryFacetBasis",
     "ExteriorFacetBasis",

@@ -20,10 +20,11 @@ from skfem.element import (ElementQuad1, ElementQuadS2, ElementHex1,
                            ElementTriN1, ElementTriP0, ElementTetN1,
                            ElementQuadN1, ElementQuad0, ElementTriN2,
                            ElementTriHHJ1, ElementWedge1,
-                           ElementLineP1, ElementLineP1DG)
+                           ElementLineP1)
 from skfem.mesh import (MeshQuad, MeshHex, MeshTet, MeshTri, MeshQuad2,
                         MeshTri2, MeshTet2, MeshHex2, MeshWedge, MeshLine)
 from skfem.assembly import FacetBasis, Basis, InteriorFacetBasis
+from skfem.generic_utils import OrientedBoundary
 from skfem.models import unit_load, mass
 from skfem.helpers import grad, dot, ddot, sym_grad, curl, div
 from skfem.models import linear_stress
@@ -919,7 +920,9 @@ def test_integrate_unit_volume(mesh, element, target):
         lambda m, e: FacetBasis(m, e),
         lambda m, e: InteriorFacetBasis(m, e, side=0),
         lambda m, e: InteriorFacetBasis(m, e, side=1),
-        lambda m, e: Basis(m, e).skeleton(ElementLineP1DG()).bases[0],
+        # all element-facet pairs, i.e. interior facets from both sides
+        lambda m, e: FacetBasis(m, e, facets=OrientedBoundary(
+            *np.nonzero(m.f2t >= 0)[::-1])),
     ]
 )
 def test_coodata_tolocal_facets(facet_basis):
