@@ -42,7 +42,6 @@ pip install scikit-fem
 Use `scikit-fem[all]` to install the optional dependencies `meshio` for mesh
 input/output, and `matplotlib` for creating simple visualizations.
 The minimal dependencies are `numpy` and `scipy`.
-The deprecated submodule `skfem.autodiff` requires `jax` and `jaxlib`.
 You can also try the library in browser through [Pyodide](https://kinnala.github.io/skfem-demo/).
 
 ## Examples
@@ -242,7 +241,7 @@ with respect to documented and/or tested features.
 - Deprecated: `Form.coo_data`, superseded by `Form.elemental`
 - Deprecated: `CellBasis.with_elements`, instead initialize a new basis, e.g., `Basis(basis.mesh, basis.elem, elements=elements)`
 - Deprecated: The aliases `BoundaryFacetBasis` (use `FacetBasis`), `ElementTetN0` (use `ElementTetN1`), `ElementTriRT0` (use `ElementTriRT1`), `ElementQuadRT0` (use `ElementQuadRT1`), `ElementTetRT0` (use `ElementTetRT1`), `ExteriorFacetBasis` (use `FacetBasis`), `ElementVectorH1` (use `ElementVector`), `ElementTriDG`, `ElementQuadDG`, `ElementTetDG` and `ElementHexDG` (use `ElementDG`) now emit a `DeprecationWarning` when instantiated, due for removal in 14.0.0
-- Deprecated: `skfem.autodiff` (and `skfem.autodiff.helpers`) which requires JAX, superseded by `skfem.ad` and `skfem.helpers`, due for removal in 14.0.0; `jax.numpy` functions do not work in the forms of `skfem.ad` and must be replaced by the corresponding `numpy` functions, e.g., `jnp.sqrt` by `np.sqrt`
+- Deprecated: `skfem.autodiff` (and `skfem.autodiff.helpers`) which requires JAX, superseded by `skfem.ad` and `skfem.helpers`, due for removal in 14.0.0
 - Deprecated: `skfem.utils.projection` now emits a `DeprecationWarning`, superseded by `Basis.project`, due for removal in 14.0.0
 - Deprecated: Passing `dict` to `Basis.get_dofs` or `Basis.complement_dofs`, instead call `get_dofs` separately for each boundary, due for removal in 14.0.0
 - Deprecated: Merging `DofsView` objects via `+` and `|`, instead pass several facet sets to `Basis.get_dofs` or use `numpy.union1d`, due for removal in 14.0.0
@@ -271,7 +270,6 @@ with respect to documented and/or tested features.
 - Fixed: `MeshTet` quadrature rules for `intorder>=5` were accurate only up to `intorder - 1`
 - Fixed: `ElementGlobal` power basis is now defined in scaled coordinates to improve conditioning
 - Fixed: `COOData.tolocal` returned incorrect local matrices for unsymmetric forms
-- Fixed: `skfem.autodiff.helpers.det` gave a wrong determinant for 3 x 3 matrices
 - Fixed: `skfem.helpers.det` and `skfem.helpers.inv` returned zeros for 1 x 1 matrices
 - Fixed: `dofnames` of `ElementComposite` and `ElementDG` were mislabeled in some cases
 
