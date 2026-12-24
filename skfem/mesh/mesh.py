@@ -102,7 +102,7 @@ class Mesh:
     @property
     def paths(self):
         """Named paths, i.e. subsets of edges, of a 3D mesh."""
-        return self._paths
+        return self._paths or None
 
     @property
     def facets(self):
@@ -2193,7 +2193,7 @@ class Mesh:
             return self.edges_satisfying(edges)
         if isinstance(edges, str):
             # assume string is the label of a path in the mesh
-            return self.paths[edges]
+            return self._paths[edges]
         raise NotImplementedError
 
     def normalize_elements(self, elements) -> ndarray:

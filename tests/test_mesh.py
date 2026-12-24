@@ -1377,6 +1377,7 @@ def test_untagged_mesh_has_no_tags():
     for m in (MeshTri(), MeshTri().refined(1), MeshTet()):
         assert m.boundaries is None
         assert m.subdomains is None
+        assert m.paths is None
     m = MeshTri().with_defaults()
     assert set(m.boundaries) == {'left', 'right', 'bottom', 'top'}
     assert m.subdomains is None

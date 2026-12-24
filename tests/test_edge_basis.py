@@ -245,7 +245,7 @@ def test_refined_and_restricted():
                        mr.edges_satisfying(axis))
     ebasis = EdgeBasis(mr, ElementTetP1(), edges='up')
     assert_allclose(Functional(lambda w: w.t[2]).assemble(ebasis), .5)
-    assert len(m.restrict(lambda x: x[2] < .5, skip_paths=True).paths) == 0
+    assert m.restrict(lambda x: x[2] < .5, skip_paths=True).paths is None
 
     # remove nodes
     assert_array_equal(m.remove_unused_nodes().paths['bottom'],
@@ -295,7 +295,7 @@ def test_dict_without_paths():
     m = MeshTet()
     d = m.to_dict()
     assert 'paths' not in d
-    assert len(MeshTet.from_dict(d).paths) == 0
+    assert MeshTet.from_dict(d).paths is None
 
 
 @pytest.mark.parametrize("m", [_tagged_mesh(),
@@ -337,3 +337,10 @@ def test_path_tags():
     assert plot(*m.path_tags()).payload['dim'] == 1
     with pytest.raises(ValueError):
         MeshTet().path_tags()
+
+
+def test_missing_path_message():
+    m = MeshTet()
+    assert m.paths is None
+    with pytest.raises(TagKeyError, match='with_paths'):
+        Basis(m, ElementTetP1()).get_dofs(edges='a')
