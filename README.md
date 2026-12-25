@@ -217,10 +217,12 @@ with respect to documented and/or tested features.
 
 ### Unreleased
 
+### [13.0.0] - 2026-12-25
+
 - Added: Support for Python 3.15.
 - Added: The library is now tested against Pyodide (a port of CPython to WebAssembly)
-- Added: `Mesh.load_gmsh`, `Mesh.save_gmsh`, `Mesh.load_vtk` and `Mesh.save_vtk` (and `skfem.io.gmsh.load/save`, `skfem.io.vtk.load/save` which also return the point and cell data) for reading and writing Gmsh MSH files (reads 2.2 and 4.1, ASCII and binary; writes 4.1 ASCII) and VTK files (`.vtk` and `.vtu`) without meshio; subdomains, boundaries (with orientation) and paths are Gmsh physical groups and `skfem:*` VTK cell data, quadratic meshes are supported, unnamed physical groups are named by their tags, and mixed meshes raise an error unless the method is called on the mesh type to read, e.g. `MeshQuad.load_gmsh(...)`
-- Added: `Mesh.save_npy/load_npy` with better performance for larger meshes (in comparison to `Mesh.save/load`)
+- Added: Native `Mesh.load_gmsh`, `Mesh.save_gmsh`, `Mesh.load_vtk` and `Mesh.save_vtk` without meshio
+- Added: `Mesh.save_npy/load_npy` with better performance for caching larger meshes
 - Added: `Basis.interpolate_multiple` for a simultaneous interpolation of multiple solution vectors
 - Added: `MappingManifold` for assembling forms over embedded paths or surfaces (see new example ex57.py)
 - Added: New elements: `ElementQuadDPC` and `ElementHexDPC` (discontinuous degree `p` elements with orthonormal Legendre basis), `ElementTetMorley` and `ElementTetMWX3` (tetrahedral Morley-Wang-Xu elements), `ElementLineBubble`, `ElementTriBubble` and `ElementTetBubble` (standalone interior bubble elements), `ElementTriP` (high order triangle elements), `ElementTriRT` (high order Raviart-Thomas elements), `ElementTriBDM` (high order Brezzi-Douglas-Marini elements), `ElementHexN1` (lowest order Nédélec element for hexahedra), `ElementTetN2` and `ElementHexN2` (second order Nédélec elements for tetrahedra and hexahedra), `ElementTetP` (high order tetrahedral elements), `ElementTetRT2` (quadratic Raviart-Thomas element for tetrahedra), `ElementTetBDM1` (lowest order Brezzi-Douglas-Marini element for tetrahedra)
@@ -229,9 +231,9 @@ with respect to documented and/or tested features.
 - Added: `EdgeBasis` for integrating over the edges of 3D meshes
 - Added: `Basis.get_dofs(edges=...)` for finding the DOFs on edges or named paths, e.g. `basis.get_dofs(edges='mypath')`
 - Added: `Mesh.distributed` (and `skfem.distributed.distribute`) for distributed assembly and solve using petsc4py (see ex53 and ex54)
-- Added: `solver_petsc` for using PETSc linear solvers, see ex52
-- Added: `BilinearForm.assemble_blocks` and `elemental_blocks` to create the blocks of `ElementComposite`, e.g., mixed systems
-- Added: `skfem.ad` for linearizing nonlinear forms using built-in forward-mode dual number AD without the JAX dependency; use together with `skfem.helpers` and `numpy` functions
+- Added: `solver_petsc` for easy usage of PETSc linear solvers, see ex52
+- Added: `BilinearForm.assemble_blocks` and `elemental_blocks` to directly create the blocks of `ElementComposite`, e.g., mixed systems
+- Added: `skfem.ad`, built-in forward-mode dual number AD without the JAX dependency; use together with `skfem.helpers` and `numpy` functions
 - Deprecated: `Dofs.decompose`, `Dofs.l2g`, `Dofs.loc` and the `dofs` argument of `COOData.topetsc`, superseded by `Mesh.distributed`, due for removal in 14.0.0
 - Deprecated: `Mesh.load`, `Mesh.save` and `skfem.io.meshio` (`from_meshio`, `to_meshio`, `from_file`, `to_file`), superseded by `Mesh.load_gmsh/save_gmsh/load_vtk/save_vtk` or meshio used directly, due for removal in 14.0.0
 - Deprecated: `MeshWedge1` (and `MeshWedge`), `ElementWedge1` and the extrusion `MeshTri1 * MeshLine1`, due for removal in 14.0.0
@@ -240,20 +242,19 @@ with respect to documented and/or tested features.
 - Deprecated: `COOData.solve`, instead use `solve` with `solver_iter_cg`, e.g., `solve(*condense(A, b, D=D), solver=solver_iter_cg())`
 - Deprecated: `Form.coo_data`, superseded by `Form.elemental`
 - Deprecated: `CellBasis.with_elements`, instead initialize a new basis, e.g., `Basis(basis.mesh, basis.elem, elements=elements)`
-- Deprecated: The aliases `BoundaryFacetBasis` (use `FacetBasis`), `ElementTetN0` (use `ElementTetN1`), `ElementTriRT0` (use `ElementTriRT1`), `ElementQuadRT0` (use `ElementQuadRT1`), `ElementTetRT0` (use `ElementTetRT1`), `ExteriorFacetBasis` (use `FacetBasis`), `ElementVectorH1` (use `ElementVector`), `ElementTriDG`, `ElementQuadDG`, `ElementTetDG` and `ElementHexDG` (use `ElementDG`) now emit a `DeprecationWarning` when instantiated, due for removal in 14.0.0
-- Deprecated: `skfem.autodiff` (and `skfem.autodiff.helpers`) which requires JAX, superseded by `skfem.ad` and `skfem.helpers`, due for removal in 14.0.0
-- Deprecated: `skfem.utils.projection` now emits a `DeprecationWarning`, superseded by `Basis.project`, due for removal in 14.0.0
-- Deprecated: Passing `dict` to `Basis.get_dofs` or `Basis.complement_dofs`, instead call `get_dofs` separately for each boundary, due for removal in 14.0.0
-- Deprecated: Merging `DofsView` objects via `+` and `|`, instead pass several facet sets to `Basis.get_dofs` or use `numpy.union1d`, due for removal in 14.0.0
+- Deprecated: The aliases `BoundaryFacetBasis` (use `FacetBasis`), `ElementTetN0` (use `ElementTetN1`), `ElementTriRT0` (use `ElementTriRT1`), `ElementQuadRT0` (use `ElementQuadRT1`), `ElementTetRT0` (use `ElementTetRT1`), `ExteriorFacetBasis` (use `FacetBasis`), `ElementVectorH1` (use `ElementVector`), `ElementTriDG`, `ElementQuadDG`, `ElementTetDG` and `ElementHexDG` (use `ElementDG`), due for removal in 14.0.0
+- Deprecated: `skfem.autodiff` (and `skfem.autodiff.helpers`) which requires JAX, superseded by `skfem.ad`, due for removal in 14.0.0
+- Deprecated: `skfem.utils.projection`, superseded by `Basis.project`, due for removal in 14.0.0
+- Deprecated: Passing `dict` to `Basis.get_dofs` or `Basis.complement_dofs`, due for removal in 14.0.0
+- Deprecated: Merging `DofsView` objects via `+` and `|`, due for removal in 14.0.0
 - Deprecated: The `Nrefs` keyword argument of `CellBasis.refinterp` (use `nrefs`), due for removal in 14.0.0
 - Changed: `BilinearForm.assemble` no longer calls `eliminate_zeros`, i.e. explicit zeros are now kept in the resulting matrix
 - Changed: `ElementVector` and `ElementComposite` are optimized via `BlockArray` and `BlockDiscreteField` that avoid storing explicit zeros
 - Changed: Accessing `Mesh.subdomains` or `Mesh.boundaries` with nonexisting tag will now raise `TagKeyError`, given that the mesh has at least one tag
 - Changed: `Mesh.__add__` no more removes duplicate nodes (use explicit `Mesh.remove_duplicate_nodes()`); a warning is given if the joined meshes have common nodes
-- Changed: The DOFs of the edges/facets of H(div)/H(curl) elements are oriented differently; the DOFs of H(div) elements may change sign compared to the previous versions
-- Removed: `Element.orient` and its overrides in `ElementHdiv` and `ElementHcurl`; the orientation is now part of the basis
+- Changed: The DOFs of the edges/facets of H(div)/H(curl) elements are oriented differently to support more general elements; the DOFs may change sign compared to the previous version
 - Removed: Support for Python 3.10.
-- Removed: Obsolete projection function `skfem.utils.project`, replaced by `Basis.project`
+- Removed: Obsolete projection function `skfem.utils.project`
 - Removed: Dysfunctional visualization package `skfem.visuals.glvis`
 - Removed: The deprecated `FacetBasis.trace` method
 - Removed: Passing lists of `DiscreteField` as keyword arguments to `Form.assemble`, deprecated earlier; use `Basis.interpolate` instead
@@ -264,9 +265,8 @@ with respect to documented and/or tested features.
 - Fixed: `ElementGlobal` subclasses such as `ElementLineHermite`, `ElementTriArgyris` and `ElementQuadBFS` now work with periodic meshes
 - Fixed: `solve` preserves complex solutions and eigenvectors
 - Fixed: `Basis.interpolator` preserves vector and tensor components, including during `Basis.project`
-- Fixed: `enforce` preserves complex boundary values with a real right-hand side, and prescribed boundary values with nonunit diagonal
+- Fixed: `enforce` preserves complex boundary values, and prescribed boundary values with nonunit diagonal
 - Fixed: `skfem.utils.penalize` preserves complex boundary values in the right-hand side
-- Fixed: `MeshWedge` quadrature rules were incorrect
 - Fixed: `MeshTet` quadrature rules for `intorder>=5` were accurate only up to `intorder - 1`
 - Fixed: `ElementGlobal` power basis is now defined in scaled coordinates to improve conditioning
 - Fixed: `COOData.tolocal` returned incorrect local matrices for unsymmetric forms
