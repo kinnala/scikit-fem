@@ -169,7 +169,8 @@ class NonlinearForm(Form):
             )
             csr_data = _bincount(scatter, data.ravel(), len(indices),
                                  self.dtype)
-            mat = csr_matrix((csr_data, indices, indptr),
+            # copy: in-place changes to the matrix must not alter the cache
+            mat = csr_matrix((csr_data, indices.copy(), indptr.copy()),
                              shape=(basis.N, basis.N))
             vec = _bincount(basis.element_dofs.ravel(), -data1.ravel(),
                             basis.N, self.dtype)

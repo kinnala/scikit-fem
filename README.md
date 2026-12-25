@@ -39,9 +39,8 @@ The most recent release can be installed simply by
 ```
 pip install scikit-fem
 ```
-Use `scikit-fem[all]` to install the optional dependencies `meshio` for mesh
-input/output, and `matplotlib` for creating simple visualizations.
 The minimal dependencies are `numpy` and `scipy`.
+You may install `matplotlib` for creating simple visualizations.
 You can also try the library in browser through [Pyodide](https://kinnala.github.io/skfem-demo/).
 
 ## Examples
@@ -86,8 +85,9 @@ mesh.draw(ax=ax)
 <img src="https://raw.githubusercontent.com/kinnala/scikit-fem/master/poisson.png" alt="Poisson equation solution"></img>
 </div>
 
-Meshes can be initialized manually, loaded from external files using
-[meshio](https://github.com/nschloe/meshio), or created with the help of special
+Meshes can be initialized manually,
+loaded from external Gmsh/VTK files,
+or created with the help of special
 constructors:
 
 ```python
@@ -176,9 +176,8 @@ The minimal dependencies for installing `scikit-fem` are
 [numpy](https://numpy.org/) and [scipy](https://www.scipy.org/).  In addition,
 many
 [examples](https://scikit-fem.readthedocs.io/en/latest/listofexamples.html) use
-[matplotlib](https://matplotlib.org/) for visualization and
-[meshio](https://github.com/nschloe/meshio) for loading/saving different mesh
-file formats.  Some examples may use other external packages;
+[matplotlib](https://matplotlib.org/) for visualization.
+Some examples may use other external packages;
 see `requirements.txt` for a list of test dependencies.
 
 ## Testing
@@ -217,7 +216,7 @@ with respect to documented and/or tested features.
 
 ### Unreleased
 
-### [13.0.0] - 2026-12-25
+### [13.0.0] - 2026-12-26
 
 - Added: Support for Python 3.15.
 - Added: The library is now tested against Pyodide (a port of CPython to WebAssembly)

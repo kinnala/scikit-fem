@@ -538,5 +538,9 @@ def fields(data, n: int, what: str) -> Dict[str, ndarray]:
         if not (np.issubdtype(values.dtype, np.number)):
             raise ValueError("The {} data '{}' must be numeric."
                              .format(what, name))
+        if np.iscomplexobj(values):
+            raise ValueError("The {} data '{}' is complex; save the real and "
+                             "the imaginary parts separately."
+                             .format(what, name))
         out[str(name)] = values.reshape(n, -1) if values.ndim > 2 else values
     return out

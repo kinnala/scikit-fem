@@ -1,25 +1,50 @@
 """Visualization using vedo (VTK)."""
 
+import os
 import tempfile
 
-from .data import sample
+import numpy as np
+
+from .data import VisData, sample
 
 
 def draw(m, **kwargs):
-    """Visualize meshes."""
+    """Visualize meshes.
+
+    Parameters
+    ----------
+    m
+        A :class:`~skfem.mesh.Mesh` or :class:`~skfem.visuals.data.VisData`.
+    kwargs
+        Passed to :meth:`~skfem.mesh.Mesh.save_vtk`, e.g., ``point_data``.
+
+    """
     from vedo import Plotter, UnstructuredGrid
+    from ..io._common import MESH_TYPES
+    if isinstance(m, VisData):
+        kwargs = m._fields(kwargs)
+        m = m.to_mesh()
     vp = Plotter()
-    grid = None
-    with tempfile.NamedTemporaryFile() as tmp:
-        m.save(tmp.name + '.vtk',
-               encode_cell_data=False,
-               encode_point_data=True,
-               **kwargs)
-        grid = UnstructuredGrid(tmp.name + '.vtk')
-        vp += grid.tomesh()
-        # save these for further use
-        grid.show = lambda: vp.show()
-        grid.plotter = vp
+    with tempfile.TemporaryDirectory() as tmp:
+        filename = os.path.join(tmp, 'mesh.vtk')
+        if type(m) in MESH_TYPES:
+            # the tags are added below as point data
+            m._replace(_boundaries=None,
+                       _subdomains=None,
+                       _paths=None).save_vtk(filename, **kwargs)
+        else:
+            # MeshWedge1 is written by meshio, both due for removal in 14.0.0
+            m.save(filename, encode_cell_data=False, **kwargs)
+        grid = UnstructuredGrid(filename)
+    for name, values in m._encode_point_data().items():
+        # high order meshes: the vertices are the first nodes
+        padded = np.zeros(grid.npoints)
+        padded[:len(values)] = values
+        grid.pointdata[name] = padded
+    vp += grid.tomesh()
+    # save these for further use
+    grid.show = lambda: vp.show()
+    grid.plotter = vp
     return grid
 
 

@@ -524,3 +524,72 @@ def test_isolated_nodes_dropped():
     assert len(np.setdiff1d(np.arange(m.nvertices), m.t)) == 0
     assert_allclose(m.p, [[0, 1, 0, 1], [0, 0, 1, 1]])
     assert_allclose(point_data['u'], [1., 2., 3., 5.])
+
+
+@pytest.mark.parametrize('nelems', [1, 2, 8])
+@pytest.mark.parametrize('header', ['UInt32', 'UInt64'])
+@pytest.mark.parametrize('separate', [False, True])
+def test_vtu_base64_header(nelems, header, separate):
+    """The base64 padding depends on the length of the data."""
+    m = MeshTri().refined(1).restrict(np.arange(nelems))
+    f = io.BytesIO()
+    m.save_vtk(f, compression=None)
+    hdtype = {'UInt32': '<u4', 'UInt64': '<u8'}[header]
+
+    def reencode(match):
+        raw = base64.b64decode(match.group(2))[8:]
+        head = np.array([len(raw)], dtype=hdtype).tobytes()
+        text = (base64.b64encode(head) + base64.b64encode(raw) if separate
+                else base64.b64encode(head + raw))
+        return match.group(1) + text + b'<'
+
+    data = re.sub(rb'(format="binary"[^>]*>)([^<]*)<', reencode, f.getvalue())
+    data = data.replace(b'header_type="UInt64"',
+                        'header_type="{}"'.format(header).encode())
+    _assert_same(m, Mesh.load_vtk(io.BytesIO(data)))
+
+
+@pytest.mark.parametrize('attr,is_base64', [
+    (b'', True),  # default of VTK
+    (b' encoding="base64"', True),
+    (b" encoding='base64'", True),
+    (b" encoding = 'raw'", False),
+])
+def test_vtu_appended_encoding(attr, is_base64):
+    m = MeshTri().refined(1)
+    points = np.hstack((m.p.T, np.zeros((m.p.shape[1], 1))))
+    data = _vtu_appended(points, m.t.T.ravel(),
+                         3 * np.arange(1, m.nelements + 1),
+                         np.full(m.nelements, 5))
+    if is_base64:
+        start = data.index(b'\n_') + 2
+        end = data.index(b'\n</AppendedData>')
+        head, blob, tail = data[:start], data[start:end], data[end:]
+        # encode the arrays one by one and update the offsets
+        offsets = [int(x) for x in re.findall(rb'offset="(\d+)"', head)]
+        new = b''
+        for a, b in zip(offsets, offsets[1:] + [len(blob)]):
+            head = head.replace('offset="{}"'.format(a).encode(),
+                                'offset="@{}"'.format(len(new)).encode())
+            new += base64.b64encode(blob[a:b])
+        data = head.replace(b'"@', b'"') + new + tail
+    data = data.replace(b' encoding="raw"', attr)
+    _assert_same(m, Mesh.load_vtk(io.BytesIO(data)))
+
+
+@pytest.mark.parametrize('ext', ['.vtk', '.vtu', '.msh'])
+def test_complex_data(tmp_path, ext):
+    m = MeshTri()
+    save = m.save_gmsh if ext == '.msh' else m.save_vtk
+    with pytest.raises(ValueError, match='complex'):
+        save(tmp_path / ('a' + ext), point_data={'u': 1j * m.p[0]})
+
+
+@pytest.mark.parametrize('ext', ['.vtk', '.vtu'])
+def test_tag_names_with_colons(tmp_path, ext):
+    m = (MeshTet().refined(1)
+         .with_subdomains({'a:b': lambda x: x[0] < .5, 'a:c:d': [0]})
+         .with_boundaries({'a:b': lambda x: x[0] == 0., ':': [1]})
+         .with_paths({'a:b': lambda x: (x[0] == 0.) & (x[1] == 0.)}))
+    m.save_vtk(tmp_path / ('a' + ext))
+    _assert_same(m, Mesh.load_vtk(tmp_path / ('a' + ext)))

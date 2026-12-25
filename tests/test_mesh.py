@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from scipy.spatial import Delaunay
-from numpy.testing import assert_array_equal
+from numpy.testing import assert_almost_equal, assert_array_equal
 
 from skfem.mesh import (Mesh, MeshHex, MeshLine, MeshQuad, MeshTet, MeshTri,
                         MeshTet1, MeshHex1, MeshLine1DG, MeshQuad1DG, 
@@ -1381,3 +1381,105 @@ def test_untagged_mesh_has_no_tags():
     m = MeshTri().with_defaults()
     assert set(m.boundaries) == {'left', 'right', 'bottom', 'top'}
     assert m.subdomains is None
+
+
+QUADRATIC = [MeshTri2, MeshQuad2, MeshTet2, MeshHex2]
+
+
+def _curved(mtype):
+    """A quadratic mesh of the unit square/cube with curved interior."""
+    m = mtype().refined(1)
+    p = m.doflocs.copy()
+    p[1] += .1 * np.sin(np.pi * p[0]) * np.sin(np.pi * p[1])
+    m = mtype(p, m.t)
+    return m.with_boundaries({'left': lambda x: x[0] == 0.,
+                              'right': lambda x: x[0] == 1.})
+
+
+def _volume(m):
+    return Functional(lambda w: 1. + 0. * w.x[0]).assemble(Basis(m, m.elem()))
+
+
+@pytest.mark.parametrize("mtype", QUADRATIC)
+def test_quadratic_join(mtype):
+    m = _curved(mtype)
+    # mirror: the facets of a translated MeshTet2 would not match
+    with pytest.warns(UserWarning, match='remove_dup'):
+        M = m + m.mirrored(tuple(np.eye(m.dim())[0]))
+    J = M.remove_duplicate_nodes()
+    # the parts are connected and the geometry is unchanged
+    assert_almost_equal(_volume(J), 2 * _volume(m))
+    assert J.nfacets == 2 * m.nfacets - len(m.boundaries['left'])
+    assert J.doflocs.shape[1] == J.dofs.N
+    assert_array_equal(J.doflocs[:, J.dofs.element_dofs],
+                       M.doflocs[:, M.dofs.element_dofs])
+    # no duplicates among the vertices
+    assert J.nvertices == len(np.unique(J.p[:, :J.nvertices], axis=1).T)
+
+
+@pytest.mark.parametrize("mtype", QUADRATIC)
+@pytest.mark.parametrize("method", ["remove_unused_nodes",
+                                    "remove_duplicate_nodes"])
+def test_quadratic_remove_nodes(mtype, method):
+    m = _curved(mtype)
+    M = getattr(m, method)()
+    assert_almost_equal(_volume(M), _volume(m))
+    for k in ('left', 'right'):
+        b, B = m.boundaries[k], M.boundaries[k]
+        assert_array_equal(
+            np.unique(M.doflocs[:, M.dofs.get_facet_dofs(B).all()], axis=1),
+            np.unique(m.doflocs[:, m.dofs.get_facet_dofs(b).all()], axis=1),
+        )
+
+
+@pytest.mark.parametrize("mtype", QUADRATIC)
+def test_quadratic_restrict(mtype):
+    m = _curved(mtype)
+    ix = np.arange(1, m.nelements, 2)
+    parts = m.restrict(ix), m.remove_elements(ix)
+    assert_array_equal(parts[0].doflocs[:, parts[0].dofs.element_dofs],
+                       m.doflocs[:, m.dofs.element_dofs[:, ix]])
+    assert_almost_equal(sum(map(_volume, parts)), _volume(m))
+
+
+def test_quadratic_join_mismatch():
+    m = MeshTri2().refined(1)
+    p = m.doflocs.copy()
+    # move the midpoints of the facets on the left boundary
+    p[0, m.dofs.facet_dofs[0, m.facets_satisfying(lambda x: x[0] == 0.)]] += .01
+    M = MeshTri2(p, m.t).translated((1., 0.))
+    with pytest.warns(UserWarning, match='remove_dup'):
+        M = m + M
+    with pytest.warns(UserWarning, match='do not match'):
+        M.remove_duplicate_nodes()
+
+
+@pytest.mark.filterwarnings("ignore:The joined meshes")
+def test_remove_duplicate_nodes_tolerance():
+    m = MeshTri().refined(1)
+    M = m + MeshTri(m.p + np.array([[1. + 4e-16], [0.]]), m.t)
+    assert M.remove_duplicate_nodes().nvertices == 15
+    assert M.remove_duplicate_nodes(tol=0.).nvertices == 18
+    # relative to the size: nothing is merged in a tiny mesh
+    assert m.scaled(1e-12).remove_duplicate_nodes().nvertices == 9
+    # close values are not separated by rounding
+    x = 1. / 2 ** 9
+    M = m + MeshTri(m.p + np.array([[1. + x], [0.]]), m.t)
+    M = M + MeshTri(m.p + np.array([[2. + x - 4e-16], [0.]]), m.t)
+    assert M.remove_duplicate_nodes().nvertices == 9 + 15
+
+
+def test_join_different_types():
+    for m1, m2 in [(MeshTri(), MeshTri2()), (MeshTri2(), MeshTri()),
+                   (MeshTet(), MeshTet2()), (MeshTri(), MeshQuad())]:
+        with pytest.raises(TypeError, match='same type'):
+            m1 + m2
+
+
+def test_dg_mesh_nodes():
+    m = MeshQuad1DG.init_tensor(np.linspace(0, 1, 4), np.linspace(0, 1, 4),
+                                periodic=[0])
+    M = m.restrict(np.arange(3))
+    assert_almost_equal(Basis(M, ElementQuad0()).dx.sum(), 1. / 3)
+    with pytest.raises(NotImplementedError):
+        m.remove_duplicate_nodes()

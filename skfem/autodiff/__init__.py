@@ -10,15 +10,18 @@ from skfem.assembly.form.form import Form, FormExtraParams
 from skfem.assembly.form.coo_data import COOData
 from numpy import ndarray
 import numpy as np
-from jax import jvp, linearize, config
-from jax.tree_util import register_pytree_node
-import jax.numpy as jnp
 
-
+# warn before importing JAX: without it, the import fails and the user should
+# still be pointed to skfem.ad
 warnings.warn("skfem.autodiff is deprecated and will be removed in "
               "scikit-fem 14.0.0. Use skfem.ad and skfem.helpers instead "
               "and replace jax.numpy by numpy inside the forms.",
               DeprecationWarning, stacklevel=2)
+
+from jax import jvp, linearize, config  # noqa: E402
+from jax.tree_util import register_pytree_node  # noqa: E402
+import jax.numpy as jnp  # noqa: E402
+
 
 config.update("jax_enable_x64", True)
 

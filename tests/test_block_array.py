@@ -199,3 +199,13 @@ def test_composite_assembly():
     C1 = asm(stokes.block(1, 1), Basis(basis.mesh, ElementTriP1()))
     C2 = A[basis.nodal_dofs[-1]].T[basis.nodal_dofs[-1]].T
     assert abs(C1 - C2).max() < 1e-12
+
+
+@pytest.mark.parametrize("fun", [np.stack, np.concatenate, np.vstack,
+                                 np.hstack, np.block])
+def test_sequences(arrays, fun):
+    a = next(x for x in arrays if isinstance(x, BlockArray))
+    b = np.asarray(a)
+    for seq in [[a, a], [a, b], [b, a]]:
+        assert_allclose(fun(seq), fun([b, b]))
+    assert_allclose(np.stack((a, b), axis=1), np.stack((b, b), axis=1))

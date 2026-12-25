@@ -150,8 +150,10 @@ uniform mat3 uR; uniform vec3 uCenter; uniform float uScale; uniform vec2 uPan; 
 uniform float uDef; uniform float uWarp; uniform float uVmin; uniform float uVmax;
 out float vVal; out vec3 vView;
 void main() {
-  vec3 p = aPos + uDef * aDisp;
-  p.z += uWarp * (aVal - uVmin) / (uVmax - uVmin);
+  vec3 p = aPos;
+  // 0.0 * NaN is NaN and would drop the triangle
+  if (uDef != 0.0) p += uDef * aDisp;
+  if (uWarp != 0.0) p.z += uWarp * (aVal - uVmin) / (uVmax - uVmin);
   vec3 q = uR * (p - uCenter);
   vView = q; vVal = aVal;
   vec2 s = q.xy * uScale + uPan;
@@ -166,7 +168,7 @@ void main() {
   vec3 n = normalize(cross(dFdx(vView), dFdy(vView)));
   float light = 0.38 + 0.62 * abs(n.z);
   vec3 c = uFlat;
-  if (uHasField == 1) {
+  if (uHasField == 1 && !isnan(vVal)) {
     float q = clamp((vVal - uVmin) / (uVmax - uVmin), 0.0, 1.0);
     if (uBands > 1.0) q = min(uBands - 1.0, floor(q * uBands)) / (uBands - 1.0);
     c = texture(uLut, vec2((q * 255.0 + 0.5) / 256.0, 0.5)).rgb;
@@ -179,7 +181,7 @@ in float vVal; in vec3 vView;
 uniform sampler2D uLut; uniform int uUseLut; uniform vec4 uColor; uniform float uBands; uniform float uVmin; uniform float uVmax;
 out vec4 o;
 void main() {
-  if (uUseLut == 1) {
+  if (uUseLut == 1 && !isnan(vVal)) {
     float q = clamp((vVal - uVmin) / (uVmax - uVmin), 0.0, 1.0);
     if (uBands > 1.0) q = min(uBands - 1.0, floor(q * uBands)) / (uBands - 1.0);
     o = vec4(texture(uLut, vec2((q * 255.0 + 0.5) / 256.0, 0.5)).rgb, 1.0);
@@ -312,6 +314,7 @@ void main() {
         const A0 = (y1 - y2) * ia, B0 = (x2 - x1) * ia, C0 = (x1 * y2 - x2 * y1) * ia;
         const A1 = (y2 - y0) * ia, B1 = (x0 - x2) * ia, C1 = (x2 * y0 - x0 * y2) * ia;
         const va = hasF ? V[a] : 0, vb = hasF ? V[b] : 0, vd = hasF ? V[d] : 0;
+        const colored = hasF && !Number.isNaN(va + vb + vd);
         const flat = (255 << 24) | (((mf[2] * light) | 0) << 16) | (((mf[1] * light) | 0) << 8) | ((mf[0] * light) | 0);
         for (let y = minY; y <= maxY; y++) {
           const py = y + 0.5;
@@ -323,13 +326,13 @@ void main() {
             const z = w0 * z0 + w1 * z1 + w2 * z2;
             if (z <= zbuf[row]) continue;
             zbuf[row] = z;
-            pix[row] = hasF ? col(w0 * va + w1 * vb + w2 * vd, light) : flat;
+            pix[row] = colored ? col(w0 * va + w1 * vb + w2 * vd, light) : flat;
           }
         }
       }
       const Ed = scene.edgesIdx;
       if (Ed && (st.edges || st.lineField)) {
-        const ec = st.edgeColor, alpha = st.lineField ? 1 : st.edgeAlpha, zeps = 2.0 * st.dpr + 0.004 * st.scale * scene.radius;
+        const ec = st.edgeColor, alpha = st.edgeAlpha, zeps = 2.0 * st.dpr + 0.004 * st.scale * scene.radius;
         for (let k = 0; k < Ed.length; k += 2) {
           const a = Ed[k], b = Ed[k + 1];
           const x0 = sx[a], y0 = sy[a], z0 = sz[a], dx = sx[b] - x0, dy = sy[b] - y0, dz = sz[b] - z0;
@@ -341,7 +344,8 @@ void main() {
             if (px < 0 || py < 0 || px >= W || py >= H) continue;
             const idx = py * W + px, z = z0 + dz * f;
             if (z < zbuf[idx] - zeps) continue;
-            if (st.lineField) { pix[idx] = col(V[a] + (V[b] - V[a]) * f, 1); continue; }
+            const val = V[a] + (V[b] - V[a]) * f;
+            if (st.lineField && !Number.isNaN(val)) { pix[idx] = col(val, 1); continue; }
             const v = pix[idx], r = v & 255, g = (v >> 8) & 255, bb = (v >> 16) & 255;
             pix[idx] = (255 << 24) | (((bb + (ec[2] - bb) * alpha) | 0) << 16) | (((g + (ec[1] - g) * alpha) | 0) << 8) | ((r + (ec[0] - r) * alpha) | 0);
           }

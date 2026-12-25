@@ -102,11 +102,12 @@ def test_call_svg_plot(mtype):
 import json  # noqa: E402
 
 import numpy as np  # noqa: E402
+from numpy.testing import assert_array_equal  # noqa: E402
 
 from skfem import (Basis, ElementTriP1, ElementTriP2, ElementTriP0,  # noqa
                    ElementQuad2, ElementTetP2, ElementHex2, ElementVector,
                    ElementLineP2, ElementTriRT1, ElementTriMorley,
-                   ElementHex1, ElementTriP1DG)
+                   ElementHex1, ElementTriP1DG, ElementTetP1)
 from skfem.mesh import MeshHex, MeshTri1DG, MeshWedge1  # noqa: E402
 from skfem.visuals.data import sample, VisData  # noqa: E402
 
@@ -251,3 +252,89 @@ def test_default_backend():
         set_default_backend('matplotlib')
     with pytest.raises(ModuleNotFoundError):
         set_default_backend('nonexistent')
+
+
+@pytest.mark.parametrize("boundary_only", [None, True])
+def test_web_subset_of_elements(boundary_only, monkeypatch):
+    from skfem.visuals import web
+    m = MeshTet().refined(3)
+    sub = m.normalize_elements(lambda x: np.max(np.abs(x - .5), axis=0) < .3)
+    basis = Basis(m, ElementTetP1(), elements=sub)
+    if boundary_only is None:
+        # just enough for the subset
+        monkeypatch.setattr(web, 'MAX_CELLS_3D', len(sub))
+    data = web.plot(basis, m.p[0], boundary_only=boundary_only).data
+    elements = np.unique(data.element)
+    assert set(elements) <= set(sub)
+    if boundary_only:
+        # touches the boundary of the subset, not of the mesh
+        assert 0 < len(elements) < len(sub)
+        full = sample(basis, m.p[0])
+        assert len(data.boundary_triangles()) >= len(full.boundary_triangles())
+    else:
+        assert len(elements) == len(sub)
+    # the whole mesh
+    data = web.plot(m, boundary_only=True).data
+    assert_array_equal(np.unique(data.element),
+                       np.unique(m.f2t[0, m.boundary_facets()]))
+    # no elements
+    basis = Basis(m, ElementTetP1(), elements=np.array([], dtype=np.int64))
+    p = web.plot(basis, m.p[0], boundary_only=boundary_only)
+    assert p.data.nelements == 0
+    p.html()
+
+
+def test_web_strict_json():
+    from skfem.visuals.web import plot
+    m = MeshTri()
+    u = m.p[0].copy()
+    u[0] = np.nan
+    p = plot(m, u, vmin=np.nan, vmax=np.float64(np.inf),
+             clip_position=np.float32(.5))
+
+    def fail(x):
+        raise ValueError(x)
+
+    options = json.loads(p.to_json(), parse_constant=fail)['options']
+    assert options == {'vmin': None, 'vmax': None, 'clip_position': .5}
+
+
+def test_web_fragment_escapes_id():
+    from skfem.visuals.web import plot
+    out = plot(MeshTri()).fragment('a"b</script>', include_viewer=False)
+    assert 'id="a&quot;b&lt;/script&gt;"' in out
+    assert out.count('</script>') == 2
+    assert 'getElementById("a\\"b\\u003c/script\\u003e")' in out
+    assert 'id="plot"' in plot(MeshTri()).fragment('plot')
+
+
+def test_web_show_uri(tmp_path, monkeypatch):
+    import webbrowser
+    from skfem.visuals.web import plot
+    uris = []
+    monkeypatch.setattr(webbrowser, 'open', uris.append)
+    monkeypatch.chdir(tmp_path)
+    assert plot(MeshTri()).show('a #1?%.html') == 'a #1?%.html'
+    assert uris == [(tmp_path / 'a #1?%.html').resolve().as_uri()]
+    assert uris[0].endswith('a%20%231%3F%25.html')
+
+
+def test_vedo(tmp_path, monkeypatch):
+    pytest.importorskip('vedo')
+    import tempfile
+    import warnings
+    from skfem.visuals.vedo import draw as vdraw, plot as vplot
+    monkeypatch.setattr(tempfile, 'tempdir', str(tmp_path))
+    m = MeshTri().refined(1).with_defaults().with_subdomains({'s': [0]})
+    basis = Basis(m, ElementTriP2())
+    with warnings.catch_warnings():
+        warnings.simplefilter('error', DeprecationWarning)
+        grid = vdraw(m, point_data={'z': m.p[0]})
+        assert grid.ncells == m.nelements
+        np.testing.assert_allclose(grid.pointdata['z'], m.p[0])
+        assert grid.pointdata['skfem:b:left'].sum() == 3
+        assert grid.pointdata['skfem:s:s'].sum() == 3
+        assert 'u' in vdraw(sample(basis, basis.zeros())).pointdata.keys()
+        assert 'z' in vplot(basis, basis.zeros()).pointdata.keys()
+        assert vdraw(MeshTri2().with_defaults()).npoints == 9
+    assert list(tmp_path.iterdir()) == []

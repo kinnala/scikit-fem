@@ -462,7 +462,8 @@ class Mesh:
         paths = {}
 
         for name, data in cell_data.items():
-            subnames = name.split(":")
+            # the name of the tag may contain colons
+            subnames = name.split(":", 2)
             if subnames[0] != "skfem":
                 continue
             if subnames[1] == "s":
@@ -1096,15 +1097,82 @@ class Mesh:
             ]
         raise NotImplementedError
 
+    # nodes closer than this, relative to the size of the mesh, are the same
+    _MERGE_TOL = 1e-10
+
+    @staticmethod
+    def _merge_points(p, tol=_MERGE_TOL):
+        """Find the points that coincide up to a tolerance.
+
+        Parameters
+        ----------
+        p
+            The points, one per column.
+        tol
+            The largest difference of the coordinates of coincident points,
+            relative to the size of the bounding box.
+
+        Returns
+        -------
+        first
+            Indices of the unique points, sorted by the coordinates.
+        inverse
+            For each column of ``p``, the index of its unique point.
+
+        """
+        labels = np.zeros((p.shape[1], p.shape[0]), dtype=np.int64)
+        if p.size > 0:
+            atol = tol * np.ptp(p, axis=1).max()
+            for i, x in enumerate(p):
+                # a gap in the sorted coordinates starts a new label; rounding
+                # would separate close values at the ends of its intervals
+                order = np.argsort(x, kind='stable')
+                labels[order[1:], i] = np.cumsum(np.diff(x[order]) > atol)
+        _, first, inverse = np.unique(
+            labels.view([('', labels.dtype)] * labels.shape[1]),
+            return_index=True, return_inverse=True)
+        return first, inverse.flatten().astype(np.int32)
+
+    def _has_extra_nodes(self) -> bool:
+        """Check if ``self.doflocs`` has other columns than the vertices."""
+        if self.elem is Element:
+            return False
+        elem = self.elem()
+        return (elem.nodal_dofs == 0
+                or len(elem.doflocs) > elem.refdom.nnodes)
+
+    def _with_nodes_of(self, old, elements=None):
+        """Copy the nodes of high order and discontinuous meshes.
+
+        Parameters
+        ----------
+        old
+            The mesh before renumbering the vertices or removing elements.
+        elements
+            For each element of ``self``, the corresponding element of
+            ``old``.  By default, the elements are the same.
+
+        """
+        if not old._has_extra_nodes():
+            return self
+        ix = old.dofs.element_dofs
+        if elements is not None:
+            ix = ix[:, elements]
+        doflocs = np.zeros((old.doflocs.shape[0], self.dofs.N))
+        doflocs[:, self.dofs.element_dofs] = old.doflocs[:, ix]
+        return self._replace(doflocs=doflocs)
+
     def _shares_nodes(self, other) -> bool:
-        """Check if two meshes have common nodes, up to 8 decimals."""
-        p1, p2 = self.p.round(decimals=8), other.p.round(decimals=8)
-        if (np.any(p1.max(axis=1) < p2.min(axis=1))
-                or np.any(p2.max(axis=1) < p1.min(axis=1))):
+        """Check if :meth:`remove_duplicate_nodes` would join two meshes."""
+        p1, p2 = [m.p[:, :m.nvertices] if m._has_extra_nodes() else m.p
+                  for m in (self, other)]
+        p = np.hstack((p1, p2))
+        gap = np.maximum(p1.min(axis=1) - p2.max(axis=1),
+                         p2.min(axis=1) - p1.max(axis=1))
+        if np.any(gap > self._MERGE_TOL * np.ptp(p, axis=1).max()):
             # disjoint bounding boxes
             return False
-        _, ix = np.unique(np.hstack((p1, p2)), axis=1, return_inverse=True)
-        ix = ix.flatten()
+        _, ix = self._merge_points(p)
         n = p1.shape[1]
         return len(np.intersect1d(ix[:n], ix[n:])) > 0
 
@@ -1116,7 +1184,8 @@ class Mesh:
 
         """
         cls = type(self)
-        if not isinstance(other, cls):
+        if not isinstance(other, cls) or other.elem is not self.elem:
+            # e.g. MeshTri2 is a subclass of MeshTri1
             raise TypeError("Can only join meshes with same type.")
         if self._shares_nodes(other):
             warnings.warn("The joined meshes have common nodes which are no "
@@ -1935,7 +2004,7 @@ class Mesh:
             _boundaries=None,
             _subdomains=new_subdomains,
             _paths=None,
-        )
+        )._with_nodes_of(self, elements)
 
         if not skip_boundaries and self.boundaries:
             # the facets of the new mesh are the facets of 'elements' in
@@ -1998,20 +2067,41 @@ class Mesh:
             self,
             doflocs=p,
             t=t,
-        )
+        )._with_nodes_of(self)
         return (out._with_remapped_boundaries(self, node_map)
                 ._with_remapped_paths(self, node_map))
 
-    def remove_duplicate_nodes(self):
-        tmp = np.ascontiguousarray(self.doflocs.T)
-        _, ixa, ixb = np.unique(tmp.view([('', tmp.dtype)] * tmp.shape[1]),
-                                return_index=True, return_inverse=True)
-        node_map = ixb.flatten().astype(np.int32)
+    def remove_duplicate_nodes(self, tol: float = _MERGE_TOL):
+        """Merge the vertices that coincide, e.g., after joining two meshes.
+
+        Parameters
+        ----------
+        tol
+            The largest difference of the coordinates of the merged vertices,
+            relative to the size of the mesh.  Use ``0`` to merge only the
+            vertices whose coordinates are equal.
+
+        """
+        extra = self._has_extra_nodes()
+        if extra and self.elem.nodal_dofs == 0:
+            raise NotImplementedError("The vertices of {} cannot be merged."
+                                      .format(type(self).__name__))
+        # the other nodes of high order meshes follow the vertices
+        p = self.doflocs[:, :self.nvertices] if extra else self.doflocs
+        first, node_map = self._merge_points(p, tol)
         out = replace(
             self,
-            doflocs=self.doflocs[:, ixa],
+            doflocs=p[:, first],
             t=node_map[self.t],
-        )
+        )._with_nodes_of(self)
+        if extra and not np.allclose(
+                out.doflocs[:, out.dofs.element_dofs],
+                self.doflocs[:, self.dofs.element_dofs],
+                rtol=0., atol=1e-8 * np.ptp(p, axis=1).max()):
+            warnings.warn("Some of the merged facets or edges have different "
+                          "high order nodes, i.e. the parts do not match and "
+                          "the geometry was changed.",
+                          UserWarning, stacklevel=2)
         return (out._with_remapped_boundaries(self, node_map)
                 ._with_remapped_paths(self, node_map))
 

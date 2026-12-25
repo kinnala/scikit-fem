@@ -23,7 +23,20 @@ from numpy.lib.mixins import NDArrayOperatorsMixin
 
 
 def _dense(x):
-    return np.asarray(x) if isinstance(x, BlockArray) else x
+    if isinstance(x, BlockArray):
+        return np.asarray(x)
+    if type(x) in (list, tuple):
+        # sequences of arrays, e.g., the arguments of np.stack
+        return type(x)(_dense(y) for y in x)
+    return x
+
+
+def _is_foreign(cls, protocol):
+    """True if ``cls`` overrides ``protocol``, e.g., the dual numbers."""
+    method = getattr(cls, protocol, None)
+    return (method is not None
+            and method is not getattr(ndarray, protocol)
+            and not issubclass(cls, BlockArray))
 
 
 def _shape(x):
@@ -165,6 +178,9 @@ class BlockArray(NDArrayOperatorsMixin):
         return self / other
 
     def __array_ufunc__(self, ufunc, method, *inputs, **kwargs):
+        if any(_is_foreign(type(x), '__array_ufunc__') for x in inputs):
+            # let the other operand decide what to do
+            return NotImplemented
         if method != '__call__' or kwargs:
             return getattr(ufunc, method)(*map(_dense, inputs), **kwargs)
         out = self._ufunc(ufunc, *inputs)
@@ -247,6 +263,8 @@ class BlockArray(NDArrayOperatorsMixin):
         return NotImplemented
 
     def __array_function__(self, func, types, args, kwargs):
+        if any(_is_foreign(cls, '__array_function__') for cls in types):
+            return NotImplemented
         if (func is np.einsum
                 and len(kwargs) == 0
                 and isinstance(args[0], str)):

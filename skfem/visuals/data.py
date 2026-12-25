@@ -348,7 +348,7 @@ class VisData:
         fields = []
         for name, v in self.point_data.items():
             shape = tuple(self.field_shapes.get(name, v.shape[1:]))
-            v2 = v.reshape(v.shape[0], -1)
+            v2 = v.reshape(v.shape[0], int(np.prod(v.shape[1:])))
             ncomp = v2.shape[1]
             ranges = []
             for k in range(ncomp):
@@ -604,7 +604,8 @@ def sample(obj,
             raise ValueError("Field '{}' has unexpected shape {}."
                              .format(name, val.shape))
         shape = val.shape[:-2]
-        val = val.reshape(-1, nel * nloc).T
+        # note: there can be zero elements
+        val = val.reshape(int(np.prod(shape)), nel * nloc).T
         if np.iscomplexobj(val):
             logger.warning("Field '{}' is complex; only the real part is "
                            "visualized.".format(name))

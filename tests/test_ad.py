@@ -347,3 +347,73 @@ def test_det_inv_1x1():
     A = np.random.default_rng(0).random((1, 1, 3, 2)) + 1.
     assert_allclose(det(A), A[0, 0])
     assert_allclose(inv(A), 1. / A)
+
+
+@pytest.mark.parametrize("stress", [
+    lambda G: identity(G) + G,
+    lambda G: identity(G) - G,
+    lambda G: identity(G) / (2. + G ** 2),
+    lambda G: identity(G) * G,
+    lambda G: np.maximum(identity(G), G),
+    lambda G: ddot(identity(G), G) * G,
+    lambda G: mul(identity(G), G),
+    lambda G: np.where(identity(G) < G, G, 2. * G),
+    lambda G: np.stack([identity(G)[0], G[1]]),
+])
+def test_block_array_on_the_left(stress):
+    basis = Basis(MeshTri().refined(1), ElementVector(ElementTriP2()))
+    x = np.random.RandomState(0).rand(basis.N)
+    _fd_check(lambda u, v, w: ddot(stress(grad(u)), grad(v)), basis, x)
+
+
+def test_transpose_negative_axes():
+    basis = Basis(MeshTri().refined(1), ElementVector(ElementTriP2()))
+    x = np.random.RandomState(0).rand(basis.N)
+
+    def form(axes):
+        return NonlinearForm(lambda u, v, w: ddot(
+            np.transpose(grad(u) * grad(u), axes), grad(v)))
+
+    J, r = form((1, 0, -2, -1)).assemble(basis, x=x)
+    J_ref, r_ref = form((1, 0, 2, 3)).assemble(basis, x=x)
+    assert_allclose(J.toarray(), J_ref.toarray())
+    assert_allclose(r, r_ref)
+
+
+@pytest.mark.parametrize("subscripts,coeff", [
+    ('...,...->...', np.ones((2, 1, 1))),
+    ('...,...->...', np.array(1.)),
+    ('i...,i...->i...', np.ones((2, 1, 1))),
+])
+def test_hessian_einsum_ellipsis(subscripts, coeff):
+    # the component axis is inside the ellipsis: evaluated densely
+    basis = Basis(MeshTri().refined(1), ElementVector(ElementTriP1()))
+    x = np.random.RandomState(0).rand(basis.N)
+
+    def energy(u, w):
+        s = np.einsum(subscripts, coeff, u * u * grad(u)[:, 0])
+        return s[0] + s[1]
+
+    def energy_ref(u, w):
+        s = u * u * grad(u)[:, 0]
+        return s[0] + s[1]
+
+    J, _ = _fd_check(energy, basis, x, hessian=True)
+    J_ref, _ = NonlinearForm(hessian=True)(energy_ref).assemble(basis, x=x)
+    assert_allclose(J.toarray(), J.T.toarray(), atol=1e-14)
+    assert_allclose(J.toarray(), J_ref.toarray(), atol=1e-14)
+
+
+def test_cache_sparsity_is_not_modified():
+    basis = Basis(MeshTri().refined(2), ElementTriP1())
+
+    @NonlinearForm(cache_sparsity=True)
+    def form(u, v, w):
+        return u ** 2 * v * (w.x[0] > .5)
+
+    x = np.ones(basis.N)
+    J_ref = form.assemble(basis, x=x)[0].toarray()
+    J = form.assemble(basis, x=x)[0]
+    J.eliminate_zeros()
+    assert J.nnz < form.assemble(basis, x=x)[0].nnz
+    assert_allclose(form.assemble(basis, x=x)[0].toarray(), J_ref)

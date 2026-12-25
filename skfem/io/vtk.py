@@ -436,8 +436,10 @@ def _decode_binary(data: bytes,
         blen = int(head[0])
     else:
         blen = int(head[3:3 + int(head[0])].astype(np.int64).sum())
-    if text[hchars - 1:hchars] == b'=':
-        # header encoded separately from the data
+    pad = -hbytes % 3
+    if text[hchars - pad:hchars] == pad * b'=':
+        # header encoded separately from the data, or it makes no difference;
+        # fewer padding characters belong to the end of very short data
         body = base64.b64decode(text[hchars:hchars + 4 * -(-blen // 3)])
     else:
         total = hbytes + blen
@@ -457,13 +459,16 @@ def _inflate(body: bytes, head: ndarray, decompress) -> bytes:
 
 def _read_xml(buf: bytes):
     appended = None
-    appended_encoding = 'raw'
+    appended_encoding = 'base64'
     start = buf.find(b'<AppendedData')
     if start >= 0:
         tag_end = buf.find(b'>', start)
         tag = buf[start:tag_end].decode()
-        enc = re.search(r'encoding\s*=\s*"([^"]*)"', tag)
-        appended_encoding = enc.group(1) if enc else 'raw'
+        enc = re.search(r"""\sencoding\s*=\s*(["'])(.*?)\1""", tag)
+        appended_encoding = enc.group(2) if enc else 'base64'
+        if appended_encoding not in ('raw', 'base64'):
+            raise ReadError("Unknown AppendedData encoding {}."
+                            .format(appended_encoding))
         data_start = buf.find(b'_', tag_end) + 1
         data_end = buf.rfind(b'</AppendedData>')
         appended = buf[data_start:data_end]

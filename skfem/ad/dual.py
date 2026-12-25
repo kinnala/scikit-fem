@@ -819,9 +819,13 @@ def einsum(subscripts, *operands, **kwargs):
     n = len(operands)
     duals = [k for k in range(n) if isinstance(operands[k], Dual)]
     sym = _sym(*operands)
+    # keep only the upper triangle if the contraction is done blockwise, i.e.,
+    # if none of the (sparse) component axes is hidden inside the ellipsis
     sym_hab = (sym and val.ndim >= 2 and not kwargs
                and all(BlockArray._einsum_subscript.match(s)
-                       for s in ins + [out]))
+                       for s in ins + [out])
+               and all(len(ins[k]) - len('...') >= vals[k].ndim - 2
+                       for k in duals))
 
     def first(attr, letter):
         res = None
@@ -939,6 +943,7 @@ def transpose(x, axes=None):
     ndim = x.val.ndim
     if axes is None:
         axes = tuple(range(ndim))[::-1]
+    axes = tuple(range(ndim)[ax] for ax in axes)
 
     def comp_fun(c, key=False):
         return tuple(c[ax] for ax in axes[:ndim - 2])

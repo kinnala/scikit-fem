@@ -1490,3 +1490,15 @@ def test_hierarchical_conditioning(e, ref, mass, stiffness):
         d = 1. / np.sqrt(np.diag(A))
         lam = np.sort(np.linalg.eigvalsh(d[:, None] * A * d))[nullity:]
         assert lam[-1] / lam[0] < bound
+
+
+def test_pickle_composite():
+    import pickle
+    m = MeshTri().refined(1)
+    e = ElementTriP2() * ElementTriP1()
+    basis = Basis(m, e)  # calls gbasis
+    basis2 = pickle.loads(pickle.dumps(basis))
+    e2 = pickle.loads(pickle.dumps(e))
+    M = BilinearForm(lambda u, p, v, q, w: u * v + p * v + u * q)
+    for b in (basis2, Basis(m, e2), Basis(m, e)):
+        assert_allclose(M.assemble(b).toarray(), M.assemble(basis).toarray())

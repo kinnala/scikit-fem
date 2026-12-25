@@ -134,3 +134,19 @@ def test_nonlin_elast():
             break
 
     assert_almost_equal(np.max(x), 2.83411524813795)
+
+
+def test_warns_without_jax():
+    """The user is pointed to skfem.ad even if JAX is not installed."""
+    import subprocess
+    import sys
+    code = ("import sys, warnings; sys.modules['jax'] = None\n"
+            "with warnings.catch_warnings(record=True) as w:\n"
+            "    warnings.simplefilter('always')\n"
+            "    try:\n"
+            "        import skfem.autodiff\n"
+            "    except ImportError:\n"
+            "        print([str(x.message) for x in w])\n")
+    out = subprocess.run([sys.executable, '-c', code],
+                         capture_output=True, text=True, check=True)
+    assert 'Use skfem.ad' in out.stdout

@@ -121,6 +121,12 @@ class ElementComposite(Element):
             self._zeros_cache = cached = (refs, zeros)
         return cached[1]
 
+    def __getstate__(self):
+        # weak references are not picklable
+        state = self.__dict__.copy()
+        state.pop('_zeros_cache', None)
+        return state
+
     def gbasis(self, mapping, X: ndarray, i: int, tind=None):
         """Call correct :meth:`Element.gbasis` based on ``i``."""
         n, ind = self._deduce_bfun(i)

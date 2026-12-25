@@ -26,6 +26,7 @@ import tempfile
 import uuid
 import webbrowser
 from importlib import resources
+from pathlib import Path
 from typing import Any, Dict, Optional
 
 import numpy as np
@@ -81,6 +82,19 @@ def _jsonable(x):
                     .format(type(x)))
 
 
+def _finite(x):
+    """Replace NaN and infinity, which are not valid JSON, by ``None``."""
+    if isinstance(x, dict):
+        return {k: _finite(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_finite(v) for v in x]
+    if isinstance(x, (np.generic, np.ndarray)):
+        return _finite(_jsonable(x))
+    if isinstance(x, float) and not np.isfinite(x):
+        return None
+    return x
+
+
 class WebPlot:
     """An interactive plot rendered by the web viewer.
 
@@ -110,11 +124,14 @@ class WebPlot:
     def to_json(self) -> str:
         """JSON with keys ``data`` and ``options``.
 
-        ``SkfemViewer.mount(element, JSON.parse(s))`` accepts it as is.
+        ``SkfemViewer.mount(element, s.data, s.options)`` accepts the parsed
+        values as is.  Values that are not finite, e.g., ``vmax=np.inf``,
+        become ``null``, which stands for the default.
 
         """
-        return json.dumps({'data': self.payload, 'options': self.options},
-                          default=_jsonable)
+        return json.dumps(_finite({'data': self.payload,
+                                   'options': self.options}),
+                          default=_jsonable, allow_nan=False)
 
     def _check_size(self, s: str) -> None:
         if len(s) > WARN_BYTES:
@@ -134,19 +151,22 @@ class WebPlot:
             If ``False``, the page must load :func:`viewer_js` itself.
 
         """
-        element_id = element_id or 'skfem-' + uuid.uuid4().hex[:12]
+        element_id = str(element_id or 'skfem-' + uuid.uuid4().hex[:12])
+        data_id = element_id + '-data'
         data = _script_safe(self.to_json())
         self._check_size(data)
         parts = ['<div id="{}" style="width:100%;height:{}px"></div>'
-                 .format(element_id, self.height)]
+                 .format(_html.escape(element_id), self.height)]
         if include_viewer:
             parts.append('<script>\n{}\n</script>'.format(viewer_js()))
         parts.append(
-            '<script type="application/json" id="{0}-data">{1}</script>\n'
+            '<script type="application/json" id="{}">{}</script>\n'
             '<script>(function(){{var s=JSON.parse(document.getElementById('
-            '"{0}-data").textContent);SkfemViewer.mount(document.'
-            'getElementById("{0}"),s.data,s.options);}})();</script>'
-            .format(element_id, data))
+            '{}).textContent);SkfemViewer.mount(document.'
+            'getElementById({}),s.data,s.options);}})();</script>'
+            .format(_html.escape(data_id), data,
+                    _script_safe(json.dumps(data_id)),
+                    _script_safe(json.dumps(element_id))))
         return '\n'.join(parts)
 
     def html(self, title: Optional[str] = None) -> str:
@@ -214,7 +234,7 @@ html, body {{ margin: 0; height: 100%; background: var(--page-bg); }}
             fd, filename = tempfile.mkstemp(prefix='skfem-', suffix='.html')
             os.close(fd)
         self.save(filename)
-        webbrowser.open('file://' + os.path.abspath(filename))
+        webbrowser.open(Path(filename).resolve().as_uri())
         return filename
 
     def __repr__(self) -> str:
@@ -223,8 +243,11 @@ html, body {{ margin: 0; height: 100%; background: var(--page-bg); }}
                 .format(d.ncells, d.cell_type, d.npoints, d.fields))
 
 
-def _boundary_elements(mesh) -> np.ndarray:
-    return np.unique(mesh.f2t[0, mesh.boundary_facets()])
+def _boundary_elements(mesh, elements: np.ndarray) -> np.ndarray:
+    """The elements that touch the boundary of the union of ``elements``."""
+    t2f = mesh.t2f[:, elements]
+    count = np.bincount(t2f.ravel(), minlength=mesh.nfacets)
+    return elements[np.any(count[t2f] == 1, axis=0)]
 
 
 def plot(obj, x: Any = None, **kwargs) -> WebPlot:
@@ -247,7 +270,8 @@ def plot(obj, x: Any = None, **kwargs) -> WebPlot:
     boundary_only (optional)
         Three-dimensional meshes: include only elements touching the
         boundary.  Reduces the size but disables clipping.  Default is
-        ``True`` for very large meshes.
+        ``True`` for very large meshes.  If the basis is defined on a subset
+        of the elements, the boundary is that of the subset.
     height (optional)
         Height in pixels for Jupyter and :meth:`WebPlot.fragment`.
     field, component (optional)
@@ -302,20 +326,23 @@ def plot(obj, x: Any = None, **kwargs) -> WebPlot:
         nrefs = kwargs.pop('nrefs', kwargs.pop('Nrefs', None))
         elements = kwargs.pop('elements', None)
         boundary_only = kwargs.pop('boundary_only', None)
-        mesh = obj.mesh if hasattr(obj, 'mesh') else (
-            obj.bases[0].mesh if hasattr(obj, 'bases') else obj)
+        base = obj.bases[0] if hasattr(obj, 'bases') else obj
+        mesh = getattr(base, 'mesh', base)
         no_clip = False
         if mesh.dim() == 3 and elements is None:
-            if boundary_only is None:
+            tind = getattr(base, 'tind', None)
+            tind = (np.arange(mesh.nelements) if tind is None
+                    else np.unique(tind))
+            if boundary_only is None and len(tind) > 0:
                 # estimate the number of sub-cells using one element
-                probe = sample(obj, x, nrefs=nrefs, elements=[0])
-                if mesh.nelements * probe.ncells > MAX_CELLS_3D:
+                probe = sample(obj, x, nrefs=nrefs, elements=tind[:1])
+                if len(tind) * probe.ncells > MAX_CELLS_3D:
                     logger.warning("Large mesh: plotting only the elements "
                                    "touching the boundary; use "
                                    "boundary_only=False to plot all.")
                     boundary_only = True
             if boundary_only:
-                elements = _boundary_elements(mesh)
+                elements = _boundary_elements(mesh, tind)
                 no_clip = True
         if kwargs:
             logger.warning("Unused arguments: {}".format(', '.join(kwargs)))
