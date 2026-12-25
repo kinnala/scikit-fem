@@ -1,12 +1,16 @@
-"""This module defines finite element meshes.  Meshes can be created using
-built-in constructors or loaded from external formats using `meshio
-<https://github.com/nschloe/meshio>`_.  The supported types are
+"""This module defines finite element meshes.  Meshes can be created
+using built-in constructors or loaded from external formats.  The
+supported types are
 
 - :class:`~skfem.mesh.MeshTri`, triangular mesh
 - :class:`~skfem.mesh.MeshQuad`, quadrilateral mesh
 - :class:`~skfem.mesh.MeshTet`, tetrahedral mesh
 - :class:`~skfem.mesh.MeshHex`, hexahedral mesh
 - :class:`~skfem.mesh.MeshLine`, one-dimensional mesh
+- :class:`~skfem.mesh.MeshTri2`, quadratic triangular mesh
+- :class:`~skfem.mesh.MeshQuad2`, quadratic  quadrilateral mesh
+- :class:`~skfem.mesh.MeshTet2`, quadratic tetrahedral mesh
+- :class:`~skfem.mesh.MeshHex2`, quadratic hexahedral mesh
 
 Default constructor creates a mesh for the unit square:
 
@@ -19,8 +23,8 @@ Default constructor creates a mesh for the unit square:
 
 Each mesh type has several constructors; see the docstring, e.g.,
 ``help(MeshTri)`` or click :class:`~skfem.mesh.MeshTri` in the online
-documentation.  Importing from external formats can be done with the
-constructor :meth:`~skfem.mesh.Mesh.load`.
+documentation.  Importing from Gmsh format can be done with the
+constructor :meth:`~skfem.mesh.Mesh.load_gmsh`.
 
 """
 import numpy as np
