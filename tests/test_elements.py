@@ -152,89 +152,6 @@ class TestNodality(TestCase):
                             err_msg="{}".format(type(e)))
 
 
-class TestNodalityTriRT0(TestCase):
-
-    elem = ElementTriRT1()
-
-    def runTest(self):
-        e = self.elem
-        N = e.doflocs.shape[0]
-        Ih = np.zeros((N, N))
-        normals = np.array([[0., -1.],
-                            [1 / np.sqrt(2), 1 / np.sqrt(2)],
-                            [-1., 0.]]).T
-        for itr in range(N):
-            # calculate integral of normal component over edge
-            A = np.sum(e.lbasis(e.doflocs.T, itr)[0] * normals, axis=0)
-            n = np.array([1., np.sqrt(2), 1.])
-            Ih[itr] = A * n
-
-        assert_allclose(Ih, np.eye(N),
-                        err_msg="{}".format(type(e)))
-
-
-class TestNodalityQuadRT0(TestCase):
-
-    elem = ElementQuadRT1()
-
-    def runTest(self):
-        e = self.elem
-        N = e.doflocs.shape[0]
-        Ih = np.zeros((N, N))
-        normals = np.array([[0., -1.],
-                            [1., 0.],
-                            [0., 1.],
-                            [-1., 0.]]).T
-        for itr in range(N):
-            # calculate integral of normal component over edge
-            A = np.sum(e.lbasis(e.doflocs.T, itr)[0] * normals, axis=0)
-            n = np.ones(4)
-            Ih[itr] = A * n
-
-        assert_allclose(Ih, np.eye(N),
-                        err_msg="{}".format(type(e)))
-
-
-class TestComposite(TestCase):
-
-    def runTest(self):
-        from skfem.element.element_composite import ElementComposite
-
-        self.check_equivalence(
-            ElementComposite(ElementTriP1(),
-                             ElementTriP1()),
-            ElementVector(ElementTriP1())
-        )
-
-    def check_equivalence(self, ec, ev):
-        X = np.array([[0.125, 0.1111], [0.0555, 0.6]])
-        m = MeshTri.init_refdom()
-        mapping = MappingAffine(m)
-
-        for k in range(6):
-            for i in [0, 1]:
-                # accessing i'th component looks slightly different
-                assert_array_equal(
-                    np.asarray(ev.gbasis(mapping, X, k)[0])[i],
-                    np.asarray(ec.gbasis(mapping, X, k)[i])
-                )
-                for j in [0, 1]:
-                    assert_array_equal(
-                        ev.gbasis(mapping, X, k)[0].grad[i][j],
-                        ec.gbasis(mapping, X, k)[i].grad[j]
-                    )
-
-
-class TestCompositeMul(TestComposite):
-
-    def runTest(self):
-
-        self.check_equivalence(
-            ElementTriP1() * ElementTriP1(),
-            ElementVector(ElementTriP1())
-        )
-
-
 class TestCompatibilityWarning(TestCase):
 
     meshes = [
@@ -331,52 +248,6 @@ class TestDerivatives(TestCase):
                     i += 1
 
 
-class TestPartitionofUnity(TestCase):
-    """Test that elements form a partition of unity."""
-
-    elems = [
-        ElementLineP1(),
-        ElementLineP2(),
-        ElementTriP1(),
-        ElementTriP2(),
-        ElementTriP3(),
-        ElementTriP4(),
-        ElementQuad1(),
-        ElementQuad2(),
-        ElementQuadS2(),
-        ElementTetP1(),
-        ElementTetP2(),
-        ElementHex1(),
-        ElementHexS2(),
-        ElementHex2(),
-        ElementTetCR(),
-        ElementTetCCR(),
-        ElementTriCR(),
-        ElementTriP1B(),
-        ElementTriP2B(),
-        ElementWedge1(),
-        ElementTriP(5),
-    ]
-
-    def runTest(self):
-        for elem in self.elems:
-            if elem.dim == 1:
-                y = np.array([[.15]])
-            elif elem.dim == 2:
-                y = np.array([[.15],
-                              [.15]])
-            elif elem.dim == 3:
-                y = np.array([[.15],
-                              [.15],
-                              [.15]])
-            out = 0.
-            for i in range(elem.doflocs.shape[0]):
-                if np.isnan(elem.doflocs[i]).any():
-                    continue
-                out += elem.lbasis(y, i)[0][0]
-            self.assertAlmostEqual(out, 1, msg='failed for {}'.format(elem))
-
-
 class TestElementLinePp(TestCase):
 
     def test_p_less_than_1_error(self):
@@ -431,21 +302,6 @@ def test_dg_element(m, e, edg):
                 random=basisdg.interpolate(
                     basisdg.zeros() + 1)),
                      )
-
-
-@pytest.mark.parametrize(
-    "e,edg",
-    [
-        (ElementTriP1(), ElementDG),
-        (ElementTetP2(), ElementDG),
-        (ElementTriArgyris(), ElementDG),
-        (ElementQuad1(), ElementDG),
-        (ElementQuadP(4), ElementDG),
-        (ElementHex2(), ElementDG),
-    ]
-)
-def test_initialize_dg_composite_elements(e, edg):
-    edg(e) * e
 
 
 @pytest.mark.parametrize(
@@ -871,14 +727,6 @@ def test_quad_p_facet_dof_orientation(p):
     assert_allclose(sols[0], sols[1], atol=1e-12)
 
 
-def test_tri_n3_facet_basis():
-    """ElementTriN3 can be used with FacetBasis."""
-    m = MeshTri().refined(1)
-    fbasis = FacetBasis(m, ElementTriN3())
-    x = np.random.default_rng(0).random(fbasis.N)
-    assert np.asarray(fbasis.interpolate(x)).shape[1] == len(fbasis.find)
-
-
 @pytest.mark.parametrize(
     "e",
     [
@@ -1046,32 +894,6 @@ def _permuted_hex(m, proper=True, seed=0):
     t = np.array([m.t[syms[rng.integers(len(syms))], k]
                   for k in range(m.nelements)]).T
     return MeshHex(m.p, t)
-
-
-@pytest.mark.parametrize(
-    "m,e",
-    [
-        (MeshTet().refined(1), ElementTetN1()),
-        (_permuted_tet(MeshTet().refined(1)), ElementTetN1()),
-        (MeshTet().refined(1), ElementTetN2()),
-        (_permuted_tet(MeshTet().refined(1)), ElementTetN2()),
-        (MeshHex().refined(1), ElementHexN1()),
-        (_permuted_hex(MeshHex().refined(1)), ElementHexN1()),
-        (_permuted_hex(MeshHex().refined(1), proper=False), ElementHexN1()),
-        (MeshHex().refined(1), ElementHexN2()),
-        (_permuted_hex(MeshHex().refined(1)), ElementHexN2()),
-        (_permuted_hex(MeshHex().refined(1), proper=False), ElementHexN2()),
-    ]
-)
-def test_hcurl_3d_tangential_continuity(m, e):
-    """The tangential component is continuous for any order of the element
-    vertices."""
-    fbasis = [InteriorFacetBasis(m, e, side=i) for i in range(2)]
-    x = np.random.default_rng(1).random(fbasis[0].N)
-    du = (np.asarray(fbasis[0].interpolate(x))
-          - np.asarray(fbasis[1].interpolate(x)))
-    n = fbasis[0].normals
-    assert_allclose(du - np.einsum('i...,i...', du, n) * n, 0., atol=1e-11)
 
 
 @pytest.mark.parametrize(

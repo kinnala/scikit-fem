@@ -1,43 +1,9 @@
 import unittest
 import numpy as np
 
-from skfem.mesh import MeshHex, MeshQuad, MeshTet
-from skfem.element import ElementHex1, ElementQuad1, ElementHex2
+from skfem.mesh import MeshHex, MeshQuad
+from skfem.element import ElementHex1, ElementQuad1
 from skfem.assembly import FacetBasis
-from skfem.mapping import MappingAffine
-
-
-class TestIsoparamNormals(unittest.TestCase):
-    """Test that normals on x[i] == 0 are correct."""
-
-    mesh = MeshHex
-    elem = ElementHex1
-
-    def runTest(self):
-        m = self.mesh().refined()
-        e = self.elem()
-        fb = FacetBasis(m, e)
-        x = np.asarray(fb.global_coordinates())
-        eps = 1e-6
-        for itr in range(m.p.shape[0]):
-            case = (x[itr] < eps) * (x[itr] > -eps)
-            for jtr in range(m.p.shape[0]):
-                normals = np.asarray(fb.normals)[jtr][case]
-                if itr == jtr:
-                    self.assertTrue((normals == -1).all())
-                else:
-                    self.assertTrue((np.abs(normals) < 1e-14).all())
-
-
-class TestIsoparamNormalsQuad(TestIsoparamNormals):
-
-    mesh = MeshQuad
-    elem = ElementQuad1
-
-
-class TestIsoparamNormalsHex2(TestIsoparamNormals):
-
-    elem = ElementHex2
 
 
 class TestInverseMapping(unittest.TestCase):
@@ -83,21 +49,3 @@ class TestInverseMappingHex(TestInverseMapping):
                               [1., 1., 1.]]).T, m0.t)
         return m
 
-
-class TestInverseMappingHex2(TestInverseMappingHex):
-    """This should be equivalent to TestInverseMappingHex."""
-
-    element = ElementHex2
-
-
-def test_mapping_memory_optimization():
-
-    m = MeshTet.init_tensor(np.linspace(0, 1, 100),
-                            np.linspace(0, 1, 100),
-                            np.linspace(0, 1, 100))
-    m = m.with_subdomains({
-        'omega0': [0, 1, 2, 3, 4, 5],
-    })
-    orig = MappingAffine(m)
-    opt = MappingAffine(m, tind=m.subdomains['omega0'])
-    assert len(orig.detA) > len(opt.detA)

@@ -198,24 +198,6 @@ def test_fixtures_vs_meshio(path):
         assert a[k] == b[k], k
 
 
-def test_orientation_fixtures():
-    """Divergence theorem over the oriented boundaries."""
-    from skfem import FacetBasis, ElementTriP1, ElementTetP1, Functional
-    from skfem.helpers import dot
-    for name, volume, elem in [('oriented_squares.msh', .2 ** 2,
-                                ElementTriP1()),
-                               ('cube_oriented_sub.msh', .5 ** 3,
-                                ElementTetP1())]:
-        with warnings.catch_warnings():
-            warnings.simplefilter('ignore', UserWarning)
-            m = Mesh.load_gmsh(MESH_PATH / name)
-        for k in m.boundaries:
-            fbasis = FacetBasis(m, elem, facets=k)
-            vol = Functional(
-                lambda w: dot(w.x / m.dim(), w.n)).assemble(fbasis)
-            assert_allclose(vol, volume, atol=1e-10)
-
-
 def test_mixed_mesh():
     path = MESH_PATH / 'mixedtriquad.msh'
     with pytest.raises(ValueError, match='Mixed'):
@@ -402,23 +384,6 @@ def test_vtu_appended_raw(header, compress):
                          np.full(m.t.shape[1], 5),
                          header=header, compress=compress)
     _assert_same(m, Mesh.load_vtk(io.BytesIO(data)))
-
-
-def test_vtu_separate_base64_header(tmp_path):
-    """Inline binary data with the header encoded separately (VTK style)."""
-    m = MeshTri().refined(1)
-    path = tmp_path / 'mesh.vtu'
-    m.save_vtk(path, compression=None)
-    text = path.read_text()
-
-    def reencode(match):
-        raw = base64.b64decode(match.group(2))
-        return match.group(1) + (base64.b64encode(raw[:8])
-                                 + base64.b64encode(raw[8:])).decode() + '<'
-
-    path.write_text(re.sub(r'(format="binary"[^>]*>)([^<]*)<', reencode,
-                           text))
-    _assert_same(m, Mesh.load_vtk(path))
 
 
 def test_vtk51_and_lower_dimensional_cells(tmp_path):

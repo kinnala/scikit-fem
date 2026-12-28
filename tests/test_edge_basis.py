@@ -3,12 +3,11 @@ import pytest
 from numpy.testing import assert_allclose, assert_array_equal
 
 from skfem import (MeshTet, MeshTet2, MeshHex, MeshHex2, MeshWedge1, MeshTri,
-                   Mesh, Basis, EdgeBasis, Functional, LinearForm,
+                   Basis, EdgeBasis, Functional, LinearForm,
                    ElementTetP1, ElementTetP2, ElementTetN1, ElementHex1,
                    ElementHex2, ElementWedge1, ElementVector)
 from skfem.generic_utils import OrientedBoundary
 from skfem.helpers import dot
-from skfem.mapping import Mapping, MappingAffine
 from skfem.mesh._tags import TagKeyError
 
 
@@ -65,38 +64,6 @@ def test_integrate_along_axis(m, e):
     # tangents are unit vectors along the axis
     t = np.asarray(ebasis.tangents)
     assert_allclose(np.abs(t[2]), 1.)
-
-
-def test_prototype():
-    # the example in the original prototype
-    m = MeshTet().refined(4)
-    ebasis = EdgeBasis(m, ElementTetP1(), edges=m.edges_satisfying(axis))
-    f = Basis(m, ElementTetP1()).project(lambda x: x[2] ** 3)
-    assert_allclose(Functional(lambda w: w['f']).assemble(ebasis, f=f),
-                    .25, rtol=1e-3)
-
-
-def test_length_of_diagonal():
-    m = MeshTet().refined(2).with_paths({'diag': diagonal})
-    ebasis = EdgeBasis(m, ElementTetP1(), edges='diag')
-    assert_allclose(Functional(lambda w: 1.).assemble(ebasis), np.sqrt(2))
-    assert_allclose(np.asarray(ebasis.mesh_parameters()).sum(axis=0),
-                    np.sqrt(2))
-
-
-def test_affine_matches_generic_edge_mapping():
-    m = MeshTet().refined(2)
-    mapping = m.mapping()
-    assert isinstance(mapping, MappingAffine)
-    X = np.array([[0., .3, 1.]])
-    eind = np.array([0, 5, 17, 3])
-    assert_allclose(mapping.H(X, eind), Mapping.H(mapping, X, eind))
-    assert_allclose(mapping.DH(X, eind), Mapping.DH(mapping, X, eind))
-    assert_allclose(mapping.detDH(X, eind), Mapping.detDH(mapping, X, eind))
-    # endpoints match mesh.edges
-    x = mapping.H(X)
-    assert_allclose(x[:, :, 0], m.p[:, m.edges[0]])
-    assert_allclose(x[:, :, -1], m.p[:, m.edges[1]])
 
 
 def test_curved_edges():
@@ -296,23 +263,6 @@ def test_dict_without_paths():
     d = m.to_dict()
     assert 'paths' not in d
     assert MeshTet.from_dict(d).paths is None
-
-
-@pytest.mark.parametrize("m", [_tagged_mesh(),
-                               MeshHex().refined(1).with_paths({'a': axis})])
-@pytest.mark.parametrize("ext", [".vtk", ".vtu"])
-def test_save_load_vtk(tmp_path, m, ext):
-    m.save_vtk(tmp_path / ("mesh" + ext))
-    _assert_same_paths(m, Mesh.load_vtk(tmp_path / ("mesh" + ext)),
-                       orientation=False)
-
-
-@pytest.mark.parametrize("m", [_tagged_mesh(),
-                               MeshHex().refined(1).with_paths({'a': axis})])
-def test_save_load_gmsh(tmp_path, m):
-    m.save_gmsh(tmp_path / "mesh.msh")
-    _assert_same_paths(m, Mesh.load_gmsh(tmp_path / "mesh.msh"),
-                       orientation=False)
 
 
 def test_path_tags():

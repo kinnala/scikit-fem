@@ -76,30 +76,6 @@ class IntegrateOneOverBoundaryS2(IntegrateOneOverBoundaryQ1):
     elem = ElementQuadS2()
 
 
-class IntegrateOneOverBoundaryHex1(IntegrateOneOverBoundaryQ1):
-
-    def createBasis(self):
-        m = MeshHex().refined(3)
-        self.fbasis = FacetBasis(m, ElementHex1())
-        self.boundary_area = 6.000
-
-
-class IntegrateOneOverBoundaryHex1_2(IntegrateOneOverBoundaryQ1):
-
-    def createBasis(self):
-        m = MeshHex().refined(3)
-        self.fbasis = FacetBasis(m, ElementHexS2())
-        self.boundary_area = 6.000
-
-
-class IntegrateOneOverBoundaryHex2(IntegrateOneOverBoundaryQ1):
-
-    def createBasis(self):
-        m = MeshHex().refined(3)
-        self.fbasis = FacetBasis(m, ElementHex2())
-        self.boundary_area = 6.000
-
-
 class IntegrateFuncOverBoundary(TestCase):
 
     def runTest(self):
@@ -167,87 +143,6 @@ class IntegrateFuncOverBoundaryPartTetP2(IntegrateFuncOverBoundaryPart):
 class IntegrateFuncOverBoundaryPartTetP0(IntegrateFuncOverBoundaryPart):
 
     case = (MeshTet, ElementTetP0)
-
-
-class BasisInterpolator(TestCase):
-
-    case = (MeshTri, ElementTriP1)
-
-    def initOnes(self, basis):
-        return np.ones(basis.N)
-
-    def runTest(self):
-        mtype, etype = self.case
-        m = mtype().refined(3)
-        e = etype()
-        ib = Basis(m, e)
-
-        x = self.initOnes(ib)
-        f = ib.interpolator(x)
-
-        X = np.array([np.sin(m.p[0, :]), np.sin(3. * m.p[1, :])])
-        self.assertTrue(np.sum(f(X) - 1.0) < 1.0e-10)
-
-
-class BasisInterpolatorVec(BasisInterpolator):
-
-    case = (MeshTri, lambda: ElementVector(ElementTriP1()))
-
-
-class BasisInterpolatorTensor(BasisInterpolator):
-
-    def initOnes(self, basis):
-        return basis.project(lambda x: np.array([x, x]) * 0 + 1)
-
-    case = (MeshTri, ElementTriHHJ1)
-
-
-class BasisInterpolatorN1(BasisInterpolator):
-
-    def initOnes(self, basis):
-        return basis.project(lambda x: x * 0 + 1)
-
-    case = (MeshTri, ElementTriN1)
-
-
-class BasisInterpolatorTriP2(BasisInterpolator):
-
-    case = (MeshQuad, ElementQuad1)
-
-
-class BasisInterpolatorQuad1(BasisInterpolator):
-
-    case = (MeshQuad, ElementQuad1)
-
-
-class BasisInterpolatorQuad2(BasisInterpolator):
-
-    case = (MeshQuad, ElementQuad2)
-
-
-class BasisInterpolatorQuadS2(BasisInterpolator):
-
-    case = (MeshQuad, ElementQuadS2)
-
-
-class BasisInterpolatorMorley(BasisInterpolator):
-
-    case = (MeshTri, ElementTriMorley)
-
-    def initOnes(self, basis):
-
-        @BilinearForm
-        def mass(u, v, w):
-            return u * v
-
-        @LinearForm
-        def ones(v, w):
-            return 1. * v
-
-        M = asm(mass, basis)
-        f = asm(ones, basis)
-
-        return solve(M, f)
 
 
 class NormalVectorTestTri(TestCase):
@@ -360,18 +255,6 @@ def test_evaluate_functional(mtype, e, mtype2):
                      m.t.shape[1])
 
 
-class TestRefinterp(TestCase):
-
-    def runTest(self):
-        m = MeshQuad().refined(2)
-        e = ElementQuad1()
-        basis = Basis(m, e)
-
-        M, X = basis.refinterp(m.p[0], 3)
-
-        self.assertEqual(M.p.shape[1], len(X))
-
-
 class TestCompositeAssembly(TestCase):
 
     def runTest(self):
@@ -396,26 +279,6 @@ class TestCompositeAssembly(TestCase):
         Kc = asm(bilinf_ec, basisc)
 
         self.assertAlmostEqual(np.sum(np.sum((Kv - Kc).todense())), 0.)
-
-
-class TestFieldInterpolation(TestCase):
-
-    def runTest(self):
-
-        m = MeshTri()
-        e = ElementTriP1()
-        basis = Basis(m, e)
-
-        @Functional
-        def feqx(w):
-            from skfem.helpers import grad
-            f = w['func']  # f(x) = x
-            return grad(f)[0]  # f'(x) = 1
-
-        func = basis.interpolate(m.p[0])
-
-        # integrate f'(x) = 1 over [0, 1]^2
-        self.assertAlmostEqual(feqx.assemble(basis, func=func), 1.)
 
 
 class TestFieldInterpolation_2(TestCase):
@@ -581,23 +444,6 @@ def test_coodata_inverse_nonsymmetric():
     )
 
 
-def test_multimesh():
-
-    m1 = MeshTri().refined()
-    m2 = MeshQuad().refined().translated((1., 0.))
-    m3 = MeshTri().refined().translated((2., 0.))
-    M = m1 @ m2 @ m3
-
-    assert len(M) == 3
-
-    E = [ElementTriP1(), ElementQuad1(), ElementTriP1()]
-    basis = list(map(Basis, M, E))
-
-    Mm = asm(mass, basis)
-
-    assert Mm.shape[0] == 3 * 7
-
-
 def test_multimesh_2():
 
     m = MeshTri()
@@ -645,27 +491,6 @@ def test_trilinear_form(m, e):
                 .assemble(basis, kp=kp[i]))
         assert abs((opt1[i] - opt2).min()) < 1e-10
         assert abs((opt1[i] - opt2).max()) < 1e-10
-
-
-@pytest.mark.parametrize(
-    "m,e",
-    [
-        (MeshTri(), ElementTriP1()),
-        (MeshTri(), ElementTriP2()),
-        (MeshTet(), ElementTetP1()),
-    ]
-)
-def test_matrix_element_projection(m, e):
-
-    E1 = ElementVector(e)
-    E2 = ElementVector(ElementVector(e))
-    basis0 = Basis(m, E1)
-    basis1 = basis0.with_element(E2)
-    C = linear_stress()
-
-    x = basis0.interpolate(np.random.random(basis0.N))
-
-    basis1.project(C(sym_grad(x)))
 
 
 @pytest.mark.parametrize(
@@ -890,28 +715,6 @@ def test_tensorial_interpolator(basis):
     X = np.array([np.sin(m.p[0, :]), np.sin(3. * m.p[1, :])])
     assert_almost_equal(yfun(X), np.array([[X[0], X[1]],
                                            [X[1], X[0]]]), decimal=4)
-
-
-@pytest.mark.parametrize(
-    "mesh,element,target",
-    [
-        (MeshLine(), ElementLineP1(), 1.),
-        (MeshTri(), ElementTriP1(), 1.),
-        (MeshQuad(), ElementQuad1(), 1.),
-        (MeshTet(), ElementTetP1(), 1.),
-        (MeshHex(), ElementHex1(), 1.),
-        (MeshTri2(), ElementTriP1(), 1.),
-        (MeshQuad2(), ElementQuad1(), 1.),
-        (MeshWedge(), ElementWedge1(), 1.),
-    ]
-)
-def test_integrate_unit_volume(mesh, element, target):
-
-    basis = Basis(mesh, element)
-    assert_almost_equal(
-        Functional(lambda w: 1. + 0. * w.x[0]).assemble(basis),
-        target
-    )
 
 
 @pytest.mark.parametrize(

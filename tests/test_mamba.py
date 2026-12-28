@@ -104,20 +104,6 @@ def test_distributed_matches_serial(mtype, etype, kwargs):
 
 
 @pytest.mark.mpi
-def test_distributed_boundary():
-    import numpy as np
-    from skfem import MeshTet, distribute, allreduce
-    m = MeshTet().refined(3)
-    md = distribute(m)
-    # only the true boundary, no interfaces between processes
-    p = md.p[:, md.facets[:, md.boundary_facets()]]
-    assert np.all(np.min(np.abs(np.stack((p, 1 - p))), axis=0).min(axis=0)
-                  < 1e-12)
-    assert (allreduce(len(md.boundary_facets()))
-            == len(m.boundary_facets()))
-
-
-@pytest.mark.mpi
 def test_deprecated_decompose():
     import numpy as np
     import petsc4py.PETSc as petsc

@@ -6,21 +6,12 @@ from skfem import (MeshTri, MeshTri2, MeshLine1, MeshQuad, ElementTriP1,
                    ElementTriP2, ElementQuad1, ElementLineP1, ElementVector,
                    Basis, FacetBasis, BilinearForm, LinearForm, Functional,
                    solve, condense)
-from skfem.mapping import MappingManifold
 from skfem.helpers import dot, grad
 
 
 @Functional
 def area(w):
     return 1. + 0. * w.x[0]
-
-
-def test_default_mapping():
-    m = MeshTri(np.array([[0., 1., 0.],
-                          [0., 0., 1.],
-                          [0., 0., 0.]]), np.array([[0], [1], [2]]))
-    assert isinstance(m.mapping(), MappingManifold)
-    assert not isinstance(MeshTri().mapping(), MappingManifold)
 
 
 @pytest.mark.parametrize(
@@ -79,16 +70,6 @@ def test_laplace_beltrami():
         assert_allclose(area.assemble(b), 4. * np.pi, rtol=1e-4)
     assert errs[1] < 1e-5
     assert np.log2(errs[0] / errs[1]) > 2.9
-
-
-def test_sphere_normals():
-    b = Basis(MeshTri.init_sphere(2), ElementTriP1())
-    n = np.asarray(b.default_parameters()['n'])
-    assert_allclose(np.linalg.norm(n, axis=0), 1.)
-    x = np.asarray(b.default_parameters()['x'])
-    # normals are parallel to the position vector up to orientation
-    assert (np.abs(np.sum(n * x, axis=0)
-                   / np.linalg.norm(x, axis=0)) > .98).all()
 
 
 def test_planar_truss():

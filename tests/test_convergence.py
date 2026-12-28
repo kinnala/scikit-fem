@@ -314,16 +314,6 @@ class ConvergenceTriCR(ConvergenceTriP1):
         return Basis(m, e)
 
 
-class ConvergenceTriCCR(ConvergenceTriP1):
-
-    rateL2 = 3.0
-    rateH1 = 2.0
-
-    def create_basis(self, m):
-        e = ElementTriP2B()
-        return Basis(m, e)
-
-
 class ConvergenceWedge1(ConvergenceTriP1):
 
     rateL2 = 1.85

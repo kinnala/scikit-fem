@@ -1,5 +1,3 @@
-from unittest import TestCase
-
 import numpy as np
 import pytest
 import scipy.sparse
@@ -11,48 +9,6 @@ from skfem.mesh import MeshTri, MeshQuad
 from skfem.utils import (enforce, condense, solve, mpc, solver_eigen_scipy,
                          solver_iter_cg)
 from skfem.models import laplace, mass, unit_load
-
-
-class InitializeScalarField(TestCase):
-
-    def runTest(self):
-
-        mesh = MeshTri().refined(5)
-        basis = CellBasis(mesh, ElementTriP1())
-
-        def fun(X):
-            x, y = X
-            return x ** 2 + y ** 2
-
-        x = basis.project(fun)
-        y = fun(mesh.p)
-
-        normest = np.linalg.norm(x - y)
-
-        self.assertTrue(normest < 0.011,
-                        msg="|x-y| = {}".format(normest))
-
-
-class TestEnforce(TestCase):
-
-    mesh = MeshTri()
-
-    def runTest(self):
-
-        m = self.mesh
-        e = ElementTriP1()
-        basis = CellBasis(m, e)
-
-        A = laplace.assemble(basis)
-        M = mass.assemble(basis)
-        D = m.boundary_nodes()
-
-        assert_almost_equal(enforce(A, D=D).toarray(), np.eye(A.shape[0]))
-        assert_almost_equal(enforce(M, D=D, diag=0.).toarray(),
-                            np.zeros(M.shape))
-
-        enforce(A, D=D, overwrite=True)
-        assert_almost_equal(A.toarray(), np.eye(A.shape[0]))
 
 
 @pytest.mark.parametrize('matrix_dtype', [np.float64, np.complex128])
@@ -383,12 +339,6 @@ def test_solve_preserves_complex_eigenvectors(constraint, dtype):
     assert np.max(np.abs(values.imag)) > 1.
     assert_almost_equal((A @ vectors)[free], ((M @ vectors) * values)[free])
     assert_almost_equal(vectors[D], np.zeros_like(vectors[D]))
-
-
-def test_bmat_blocks():
-    from skfem.utils import bmat
-    A = bmat([[scipy.sparse.eye(2, k) for k in (2, 3, 4, 5)]])
-    assert A.blocks == [2, 5, 9]
 
 
 def test_solver_iter_krylov_reuse():

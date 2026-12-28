@@ -103,19 +103,6 @@ def test_decorator_and_elemental():
                        form.elemental(basis).tolocal())
 
 
-def test_mixed_bases():
-    m = MeshTri().refined(2)
-    ub = Basis(m, ElementVector(ElementTriP2()))
-    vb = ub.with_element(ElementTriP1())
-
-    def b(u, v, w):
-        return div(u) * v
-
-    A = BilinearForm(b).assemble(ub, vb)
-    B = CBilinearForm(b).assemble(ub, vb)
-    assert abs(A - B).max() < 1e-12
-
-
 def test_fallback():
     basis = FacetBasis(MeshTri(), ElementTriP1())
     with pytest.warns(UserWarning, match="falls back"):

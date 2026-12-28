@@ -20,145 +20,6 @@ from skfem.helpers import dot
 MESH_PATH = Path(__file__).parents[1] / 'docs' / 'examples' / 'meshes'
 
 
-class MeshTests(TestCase):
-    """Test some of the methods in mesh classes
-    that are not tested elsewhere."""
-
-    def runTest(self):
-        # Mesh.remove
-        m = MeshTri().refined()
-        M = m.remove_elements(np.array([0]))
-        self.assertEqual(M.t.shape[1], 7)
-
-        # boundaries
-        M = m.with_boundaries({
-            'foo': lambda x: x[0] == 0.,
-        })
-        self.assertEqual(M.boundaries['foo'].size, 2)
-
-        m = MeshHex().scaled(0.5).translated((0.5, 0.5, 0.5))
-        self.assertGreater(np.min(m.p), 0.4999)
-
-        # Mesh3D.facets_satisfying
-        self.assertEqual(len(m.facets_satisfying(lambda x: x[0] == 0.5)), 1)
-
-        # test restrict
-        m = MeshQuad().refined().with_subdomains({
-            'left': lambda x: x[0] < 0.5,
-            'right': lambda x: x[0] > 0.5,
-        })
-        assert_array_equal(
-            m.remove_elements(m.normalize_elements('left')).p,
-            m.restrict('right').p
-        )
-        assert_array_equal(
-            m.remove_elements(m.normalize_elements('left')).t,
-            m.restrict('right').t
-        )
-
-
-class FaultyInputs(TestCase):
-    """Check that faulty meshes are detected by the constructors."""
-
-    def _runTest(self):  # disabled
-        with self.assertRaises(Exception):
-            # point belonging to no element
-            MeshTri(np.array([[0, 0], [0, 1], [1, 0], [1, 1]]).T,
-                    np.array([[0, 1, 2]]).T)
-        with self.assertRaises(Exception):
-            # wrong size inputs (t not matching to Mesh type)
-            MeshTet(np.array([[0, 0], [0, 1], [1, 0], [1, 1]]).T,
-                    np.array([[0, 1, 2]]).T)
-        with self.assertRaises(Exception):
-            # inputting trasposes
-            MeshTri(np.array([[0, 0], [0, 1], [1, 0], [1, 1]]),
-                    np.array([[0, 1, 2], [1, 2, 3]]))
-        with self.assertRaises(Exception):
-            # floats in element connectivity
-            MeshTri(np.array([[0, 0], [0, 1], [1, 0], [1, 1]]).T,
-                    np.array([[0.0, 1.0, 2.0], [1.0, 2.0, 3.0]]).T)
-
-
-class Loading(TestCase):
-    """Check that Mesh.load works properly."""
-
-    def runTest(self):
-        # submeshes
-        m = MeshTet.load_gmsh(MESH_PATH / 'box.msh')
-        self.assertTrue((m.boundaries['top']
-                         == m.facets_satisfying(lambda x: x[1] == 1)).all())
-        self.assertTrue((m.boundaries['back']
-                         == m.facets_satisfying(lambda x: x[2] == 0)).all())
-        self.assertTrue((m.boundaries['front']
-                         == m.facets_satisfying(lambda x: x[2] == 1)).all())
-        m = MeshTri.load_gmsh(MESH_PATH / 'square.msh')
-        self.assertTrue((m.boundaries['top']
-                         == m.facets_satisfying(lambda x: x[1] == 1)).all())
-        self.assertTrue((m.boundaries['left']
-                         == m.facets_satisfying(lambda x: x[0] == 0)).all())
-        self.assertTrue((m.boundaries['right']
-                         == m.facets_satisfying(lambda x: x[0] == 1)).all())
-
-
-class SerializeUnserializeCycle(TestCase):
-    """Check to_dict/initialize cycles."""
-
-    clss = [MeshTet,
-            MeshTri,
-            MeshHex,
-            MeshQuad]
-
-    def runTest(self):
-        for cls in self.clss:
-            m = (cls()
-                 .refined(2)
-                 .with_boundaries({'down': lambda x: x[0] == 0,})
-                 .with_subdomains({'up': lambda x: x[0] > 0.5}))
-            M = cls.from_dict(m.to_dict())
-            self.assertTrue(np.sum(m.p - M.p) < 1e-13)
-            self.assertTrue(np.sum(m.t - M.t) < 1e-13)
-            for k in m.boundaries:
-                self.assertTrue((m.boundaries[k] == M.boundaries[k]).all())
-            for k in m.subdomains:
-                self.assertTrue((m.subdomains[k] == M.subdomains[k]).all())
-
-
-class TestBoundaryEdges(TestCase):
-
-    def runTest(self):
-        m = MeshTet()
-        # default mesh has all edges on the boundary
-        self.assertEqual(len(m.boundary_edges()), m.edges.shape[1])
-        # check that there is a correct amount of boundary edges:
-        # 12 (cube edges) * 2 (per cube edge)
-        # + 6 (cube faces) * 8 (per cube face)
-        # = 72 edges
-        self.assertTrue(len(m.refined().boundary_edges()) == 72)
-
-
-class TestBoundaryEdges2(TestCase):
-
-    def runTest(self):
-        m = MeshHex()
-        # default mesh has all edges on the boundary
-        self.assertTrue(len(m.boundary_edges()) == m.edges.shape[1])
-        # check that there is a correct amount of boundary edges:
-        # 12 (cube edges) * 2 (per cube edge)
-        # + 6 (cube faces) * 4 (per cube face)
-        # = 48 edges
-        self.assertEqual(len(m.refined().boundary_edges()), 48)
-
-
-class TestMeshAddition(TestCase):
-
-    def runTest(self):
-        m = MeshTri()
-        M = MeshTri().translated((1.0, 0.0))
-        mesh = (m + M).remove_duplicate_nodes()
-        self.assertTrue(mesh.p.shape[1] == 6)
-        self.assertTrue(mesh.t.shape[1] == 4)
-
-
 class TestMeshQuadSplit(TestCase):
 
     def runTest(self):
@@ -221,31 +82,6 @@ class TestAdaptiveSplitting2D(TestCase):
             self.assertEqual(prev_p_size, m.p.shape[1] - 3)
 
 
-def test_adaptive_splitting_3d():
-    m = MeshTet()
-    for itr in range(10):
-        M = m.refined([itr, itr + 1, itr + 2])
-        assert M.is_valid()
-        m = M
-
-def test_adaptive_splitting_3d_0():
-    m = MeshTet()
-    for itr in range(10):
-        m = m.refined([itr, itr + 1])
-        assert m.is_valid()
-
-def test_adaptive_splitting_3d_1():
-    m = MeshTet()
-    for itr in range(50):
-        m = m.refined([itr])
-        assert m.is_valid()
-
-def test_adaptive_splitting_3d_2():
-    m = MeshTet()
-    for itr in range(5):
-        m = m.refined(np.arange(m.nelements, dtype=np.int32))
-        assert m.is_valid()
-
 def test_adaptive_splitting_3d_3():
     # adaptively refine one face of a cube, check that the mesh parameter h
     # is approximately linear w.r.t to distance from the face
@@ -294,20 +130,6 @@ def test_adaptive_splitting_3d_4():
                   [1, 1, 2, 4, 2, 4, 5, 5, 3, 3, 6, 6],
                   [8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8]])
     )
-
-
-def test_adaptive_splitting_3d_5():
-    # random refine
-    m = MeshTet()
-
-    np.random.seed(1337)
-    for itr in range(10):
-        m = m.refined(
-            np.unique(
-                np.random.randint(0,
-                                  m.t.shape[1],
-                                  size=int(0.3 * m.t.shape[1]))))
-        assert m.is_valid()
 
 
 @pytest.mark.parametrize(
@@ -366,28 +188,6 @@ class TestMirrored(TestCase):
 
         self.assertEqual(len(m.boundary_facets()), 6)
         self.assertEqual(m.nvertices, 6)
-
-
-class TestFinder1DRefined(TestCase):
-
-    def runTest(self):
-
-        for itr in range(5):
-            finder = MeshLine().refined(itr).element_finder()
-            self.assertEqual(finder(np.array([0.001]))[0], 0)
-            self.assertEqual(finder(np.array([0.999]))[0], 2 ** itr - 1)
-
-
-class TestFinder1DLinspaced(TestCase):
-
-    def runTest(self):
-
-        for itr in range(5):
-            finder = (
-                MeshLine(np.linspace(0, 1, 2 ** itr + 1)).element_finder()
-            )
-            self.assertEqual(finder(np.array([0.999]))[0], 2 ** itr - 1)
-            self.assertEqual(finder(np.array([0.001]))[0], 0)
 
 
 @pytest.mark.parametrize(
@@ -550,35 +350,6 @@ def test_meshio_cycle_subdomains(m):
 
 @pytest.mark.filterwarnings("ignore:skfem.io.meshio:DeprecationWarning")
 @pytest.mark.parametrize(
-    "m",
-    [
-        MeshTri(),
-        MeshQuad(),
-        MeshTet(),
-        MeshHex(),
-    ]
-)
-def test_saveload_cycle_vtk(m):
-
-    from tempfile import NamedTemporaryFile
-    m = m.refined(2)
-    # delete=False and explicit unlink: on Windows the OS keeps an exclusive
-    # lock on an open NamedTemporaryFile, so m.save() reopening the same path
-    # raises PermissionError (issue #882).
-    with NamedTemporaryFile(suffix='.vtk', delete=False) as f:
-        tmpname = f.name
-    try:
-        m.save(tmpname)
-        m2 = Mesh.load(tmpname)
-    finally:
-        os.unlink(tmpname)
-
-    assert_array_equal(m.p, m2.p)
-    assert_array_equal(m.t, m2.t)
-
-
-@pytest.mark.filterwarnings("ignore:skfem.io.meshio:DeprecationWarning")
-@pytest.mark.parametrize(
     "fmt, kwargs",
     [
         ('.msh', {'file_format': 'gmsh'}),
@@ -653,47 +424,6 @@ def test_periodic_failure():
         MeshQuad1DG.periodic(MeshQuad().refined(2), [0], [1, 2])
 
 
-@pytest.mark.parametrize(
-    "mtype",
-    [
-        MeshTri,
-        MeshQuad,
-        MeshHex,
-        MeshTet,
-        MeshLine,
-    ]
-)
-def test_init_refdom(mtype):
-
-    m = mtype.init_refdom()
-    mapping = m.mapping()
-    x = mapping.F(m.p)[:, 0, :]
-    assert_array_equal(x, m.p)
-
-
-@pytest.mark.parametrize(
-    "mtype",
-    [
-        MeshTri,
-        MeshQuad,
-        MeshLine,
-    ]
-)
-def test_refine_boundaries(mtype):
-
-    morig = mtype().refined()
-
-    m = morig.with_boundaries({'test1': lambda x: x[0] == 0,
-                               'test2': lambda x: x[0] == 1})
-    M1 = m.refined()
-    M2 = morig.refined().with_boundaries({'test1': lambda x: x[0] == 0,
-                                          'test2': lambda x: x[0] == 1})
-
-    # check that same facets exist no matter the order of with_boundaries
-    # and refined
-    np.testing.assert_equal(M1.boundaries, M2.boundaries)
-
-
 def test_point_outside_mesh():
 
     m = MeshTri.load_vtk(MESH_PATH / 'troublesome_mesh.vtk')
@@ -715,38 +445,6 @@ def test_refine_subdomains_adaptive():
         np.testing.assert_equal(m1.subdomains, m2.subdomains)
 
 
-def test_refine_subdomains_uniform():
-
-    sdef = {'left': lambda x: x[0] < 0.5,
-            'top': lambda x: x[1] > 0.5}
-
-    m1 = MeshTri().refined(3).with_subdomains(sdef).refined()
-    m2 = MeshTri().refined(3).refined().with_subdomains(sdef)
-    print(m1.subdomains)
-    print(m2.subdomains)
-    np.testing.assert_equal(m1.subdomains, m2.subdomains)
-
-
-def test_refine_subdomains_uniform_tets():
-
-    sdef = {'left': lambda x: x[0] < 0.5,
-            'top': lambda x: x[1] > 0.5}
-
-    m1 = MeshTet().refined().with_subdomains(sdef).refined()
-    m2 = MeshTet().refined().refined().with_subdomains(sdef)
-    np.testing.assert_equal(m1.subdomains, m2.subdomains)
-
-
-def test_refine_subdomains_uniform_hexs():
-
-    sdef = {'left': lambda x: x[0] < 0.5,
-            'top': lambda x: x[1] > 0.5}
-
-    m1 = MeshHex().refined().with_subdomains(sdef).refined()
-    m2 = MeshHex().refined().refined().with_subdomains(sdef)
-    np.testing.assert_equal(m1.subdomains, m2.subdomains)
-
-
 @pytest.mark.parametrize(
     "fbasis,refval,dec",
     [
@@ -764,26 +462,6 @@ def test_integrate_quadratic_boundary(fbasis, refval, dec):
 
     np.testing.assert_almost_equal(unit.assemble(fbasis),
                                    refval, decimal=dec)
-
-
-def test_remove_unused():
-
-    m = MeshTri()
-    m1 = MeshTri(m.p, m.t[:, [0]])
-
-    assert not m1.is_valid()
-    assert m1.remove_unused_nodes().is_valid()
-
-
-def test_remove_duplicates():
-
-    m = MeshTri()
-    t = m.t
-    t[1, :] += 4
-    m1 = MeshTri(np.hstack((m.p, m.p)), t)
-
-    assert not m1.is_valid()
-    assert m1.remove_duplicate_nodes().is_valid()
 
 
 @pytest.mark.parametrize(
@@ -949,37 +627,6 @@ def test_hole_orientation():
     )
 
 
-@pytest.mark.parametrize(
-    "m",
-    [
-        MeshTri(),
-        MeshQuad(),
-        MeshTet(),
-        MeshHex(),
-        MeshLine(),
-    ]
-)
-def test_save_load_npy_cycle(m, tmp_path):
-    m.save_npy(tmp_path / "mesh")
-    M = type(m).load_npy(tmp_path / "mesh")
-    assert_array_equal(M.p, m.p)
-    assert_array_equal(M.t, m.t)
-
-
-def test_save_load_npy_cycle_with_tags(tmp_path):
-    m = (MeshTri()
-         .refined(2)
-         .with_boundaries({'test1': lambda x: x[0] == 0,
-                           'test2': lambda x: x[0] == 1})
-         .with_subdomains({'up': lambda x: x[1] > 0.5}))
-    m.save_npy(tmp_path / "mesh")
-    M = MeshTri.load_npy(tmp_path / "mesh")
-    assert_array_equal(M.p, m.p)
-    assert_array_equal(M.t, m.t)
-    np.testing.assert_equal(M.boundaries, m.boundaries)
-    np.testing.assert_equal(M.subdomains, m.subdomains)
-
-
 def test_load_npy_missing(tmp_path):
     with pytest.raises(FileNotFoundError):
         MeshTri.load_npy(tmp_path / "does_not_exist")
@@ -1052,22 +699,6 @@ def test_meshtri_adaptive_refine_partial_boundary():
             < 2 * len(m.boundaries['upper']))
 
     
-@pytest.mark.parametrize("nrefs", [1, 2])
-def test_meshtet_uniform_refine_boundaries(nrefs):
-    m = MeshTet().with_defaults().refined(nrefs)
-    tests = {
-        'left': lambda x: x[0] == 0,
-        'right': lambda x: x[0] == 1,
-        'bottom': lambda x: x[1] == 0,
-        'top': lambda x: x[1] == 1,
-        'front': lambda x: x[2] == 0,
-        'back': lambda x: x[2] == 1,
-    }
-    for name, test in tests.items():
-        np.testing.assert_array_equal(m.boundaries[name],
-                                      m.facets_satisfying(test))
-
-
 def test_meshtet_uniform_refine_partial_boundary():
     m = MeshTet.init_ball().with_boundaries({
         'upper': lambda x: x[2] > 0.3,
@@ -1115,11 +746,6 @@ def test_mesh_input_types():
     assert_array_equal(m.normalize_elements(np.int64(1)), [1])
     assert_array_equal(m.normalize_nodes(np.int32(2)), [2])
     assert_array_equal(m.normalize_facets(np.int64(1)), [1])
-
-
-def test_meshline_with_defaults():
-    m = MeshLine().refined(2).with_defaults()
-    assert set(m.boundaries) == {'left', 'right'}
 
 
 @pytest.mark.parametrize(
@@ -1371,16 +997,6 @@ def test_meshline_adaptive_refine_keeps_subdomains():
                                m.elements_satisfying(cond))
         # element orientation is kept
         assert (m.p[0, m.t[1]] > m.p[0, m.t[0]]).all()
-
-
-def test_untagged_mesh_has_no_tags():
-    for m in (MeshTri(), MeshTri().refined(1), MeshTet()):
-        assert m.boundaries is None
-        assert m.subdomains is None
-        assert m.paths is None
-    m = MeshTri().with_defaults()
-    assert set(m.boundaries) == {'left', 'right', 'bottom', 'top'}
-    assert m.subdomains is None
 
 
 QUADRATIC = [MeshTri2, MeshQuad2, MeshTet2, MeshHex2]

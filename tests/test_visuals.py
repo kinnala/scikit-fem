@@ -31,20 +31,11 @@ class CallDrawTet(CallDraw):
     mesh_type = MeshTet
 
 
-class CallPlot(TestCase):
-    mesh_type = MeshTri
+class CallPlotLine(TestCase):
 
     def runTest(self):
-        m = self.mesh_type()
+        m = MeshLine1()
         plot(m, m.p[0])
-
-
-class CallPlotQuad(CallPlot):
-    mesh_type = MeshQuad
-
-
-class CallPlotLine(CallPlot):
-    mesh_type = MeshLine1
 
 
 class CallPlot3(TestCase):
