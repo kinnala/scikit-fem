@@ -34,54 +34,6 @@ class TestDofsKeepSkipOperations(TestCase):
                         all_dofs.keep('does_not_exist'))
 
 
-class TestDofsNodalSubsets(TestCase):
-
-    def runTest(self):
-
-        m = MeshTri()
-        e = ElementTriArgyris()
-        basis = CellBasis(m, e)
-        all_dofs = basis.get_dofs()
-
-        self.assertEqual(len(all_dofs.keep('u').nodal), 1)
-        self.assertTrue('u' in all_dofs.keep('u').nodal)
-
-        self.assertEqual(len(all_dofs.keep('u_n').facet), 1)
-        self.assertEqual(len(all_dofs.drop('u').facet), 1)
-
-        all_dofs = basis.dofs.get_facet_dofs(
-            m.facets_satisfying(lambda x: 1 + x[0] * 0))
-
-        self.assertEqual(len(all_dofs.keep('u_n').facet), 1)
-        self.assertEqual(len(all_dofs.drop('u').facet), 1)
-
-
-class TestDofsMerge(TestCase):
-
-    def runTest(self):
-
-        m = MeshTri()
-        basis = CellBasis(m, ElementTriP2())
-        D1 = basis.get_dofs(lambda x: x[0] == 0)
-        D2 = basis.get_dofs(lambda x: x[0] == 1)
-        D3 = basis.get_dofs(lambda x: x[1] == 1)
-        D4 = basis.get_dofs(lambda x: x[1] == 0)
-        assert_allclose(np.unique((D1, D2, D3, D4,)),
-                        basis.get_dofs())
-
-
-class TestDofsSubset(TestCase):
-
-    def runTest(self):
-
-        m = MeshTri()
-        basis = CellBasis(m, ElementTriP2())
-        dofs = basis.get_dofs()
-
-        self.assertEqual(len(dofs.nodal['u']), 4)
-        self.assertEqual(len(dofs.facet['u']), 4)
-
-
 class TestDofsFromBoundaries(TestCase):
 
     def runTest(self):

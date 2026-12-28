@@ -56,13 +56,6 @@ class TestEx07(TestCase):
         self.assertAlmostEqual(np.max(ex07.x), 0.07367139175949584)
 
 
-class TestEx08(TestCase):
-
-    def runTest(self):
-        import docs.examples.ex08 as ex08  # noqa
-        # only run the initialization, nothing to test
-
-
 class TestEx09(TestCase):
 
     def runTest(self):

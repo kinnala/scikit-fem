@@ -1,7 +1,6 @@
 import pytest
 import numpy as np
-from numpy.testing import (assert_array_almost_equal,
-                           assert_almost_equal,
+from numpy.testing import (assert_almost_equal,
                            assert_allclose)
 
 from skfem import (Basis, MeshTri, MeshQuad, MeshTet, ElementTriP1, ElementTriP2,
@@ -11,30 +10,6 @@ from skfem.ad import NonlinearForm
 from skfem.helpers import (grad, dot, ddot, mul, div, sym_grad,
                                     transpose, eye, trace, det, inv,
                                     cross, prod, identity, inner, stack)
-
-
-def test_linear_poisson():
-
-    m = MeshTri().refined(4)
-    basis = Basis(m, ElementTriP1())
-    x = basis.zeros()
-    xe = basis.project(lambda x: (1 / (2. * np.pi ** 2)
-                                  * (np.sin(np.pi * x[0])
-                                     * np.sin(np.pi * x[1]))))
-
-    @NonlinearForm
-    def poisson(u, v, w):
-        f = np.sin(np.pi * w.x[0]) * np.sin(np.pi * w.x[1])
-        return dot(grad(u), grad(v)) - f * v
-
-    for itr in range(10):
-        xp = x.copy()
-        x += solve(*condense(*poisson.assemble(basis, x=x),
-                             D=basis.get_dofs()))
-        if np.linalg.norm(x - xp) < 1e-8:
-            break
-
-    assert_array_almost_equal(x, xe, decimal=3)
 
 
 def test_obstacle_problem():

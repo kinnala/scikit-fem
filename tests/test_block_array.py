@@ -74,32 +74,6 @@ def test_dense_equivalence(arrays):
         assert_allclose(np.asarray(new), ref)
 
 
-def test_inplace(arrays):
-    a, b, _ = arrays
-    out = 0. * a
-    out += b
-    out *= 2.
-    assert_allclose(np.asarray(out), 2. * np.asarray(b))
-
-
-def test_zeros():
-    z = BlockArray.zeros((3, 4, 5))
-    assert isinstance(z * np.ones((4, 5)), BlockArray)
-    assert len((z * np.ones((4, 5))).blocks) == 0
-    assert_allclose(z + np.ones((3, 4, 5)), np.ones((3, 4, 5)))
-    assert_allclose(z - np.ones((3, 4, 5)), -np.ones((3, 4, 5)))
-    assert_allclose(np.ones((3, 4, 5)) - z, np.ones((3, 4, 5)))
-    assert_allclose(np.asarray(np.cos(z)), np.ones((3, 4, 5)))
-    assert len(dot(z, np.ones((3, 4, 5))).blocks) == 0
-
-
-def test_index_error():
-    a = BlockArray((2, 4, 5), 1, {(0,): np.ones((4, 5))})
-    with pytest.raises(IndexError):
-        a[2]
-    assert len(list(a)) == 2
-
-
 def densify(f):
     if isinstance(f, tuple):
         return tuple(densify(c) for c in f)

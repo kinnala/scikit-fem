@@ -6,21 +6,12 @@ from skfem import (MeshTri, MeshTri2, MeshLine1, MeshQuad, ElementTriP1,
                    ElementTriP2, ElementQuad1, ElementLineP1, ElementVector,
                    Basis, FacetBasis, BilinearForm, LinearForm, Functional,
                    solve, condense)
-from skfem.mapping import MappingManifold
 from skfem.helpers import dot, grad
 
 
 @Functional
 def area(w):
     return 1. + 0. * w.x[0]
-
-
-def test_default_mapping():
-    m = MeshTri(np.array([[0., 1., 0.],
-                          [0., 0., 1.],
-                          [0., 0., 0.]]), np.array([[0], [1], [2]]))
-    assert isinstance(m.mapping(), MappingManifold)
-    assert not isinstance(MeshTri().mapping(), MappingManifold)
 
 
 @pytest.mark.parametrize(

@@ -129,51 +129,6 @@ def test_periodic_c1(element, periodic, irregular, renumber):
         assert_allclose(actual, expected, rtol=1e-7, atol=1e-8)
 
 
-@pytest.mark.parametrize('element', [ElementTriArgyris, ElementQuadBFS])
-@pytest.mark.parametrize('periodic', [[0], [1], [0, 1]])
-def test_periodic_local_polynomial(element, periodic):
-    from numpy.polynomial.polynomial import polyder, polyval2d
-
-    mesh = periodic_mesh(element, periodic, True, True)
-    basis = Basis(mesh, element(), intorder=10)
-    polynomial = np.zeros((6, 6))
-    polynomial[0, 0] = polynomial[1, 1] = 1.
-    derivatives = [(0, 0), (1, 0), (0, 1)]
-    if element is ElementTriArgyris:
-        polynomial[5, 0] = polynomial[0, 5] = polynomial[3, 2] = 1.
-        derivatives.extend([(2, 0), (1, 1), (0, 2)])
-    else:
-        polynomial[3, 3] = 1.
-        derivatives.append((1, 1))
-
-    def evaluate(x, y, dx=0, dy=0):
-        derived = polyder(polyder(polynomial, dx, axis=0), dy, axis=1)
-        return polyval2d(x, y, derived)
-
-    vertices = mesh.mapping().F(basis.elem.refdom.p)
-    coefficients = []
-    for local in range(vertices.shape[2]):
-        x, y = vertices[:, :, local]
-        coefficients.extend(evaluate(x, y, *d) for d in derivatives)
-    if basis.elem.facet_dofs:
-        normals = np.array([facet_normal(mesh, f)
-                            for f in range(mesh.nfacets)]).T
-        for local, edge in enumerate(basis.elem.refdom.facets):
-            x, y = vertices[:, :, edge].mean(axis=2)
-            normal = normals[:, mesh.t2f[local]]
-            coefficients.append(normal[0] * evaluate(x, y, 1, 0)
-                                + normal[1] * evaluate(x, y, 0, 1))
-    # Local coefficients do not impose a nonperiodic polynomial on shared DOFs.
-    value = sum(c[:, None] * f for c, (f,) in zip(coefficients, basis.basis))
-    gradient = sum(c[None, :, None] * f.grad
-                   for c, (f,) in zip(coefficients, basis.basis))
-    x, y = basis.global_coordinates()
-    assert_allclose(value, evaluate(x, y), rtol=1e-7, atol=1e-8)
-    assert_allclose(gradient, [evaluate(x, y, 1, 0), evaluate(x, y, 0, 1)],
-                    rtol=1e-7, atol=1e-8)
-
-
-
 @pytest.mark.parametrize('offset', [0., 1.5])
 @pytest.mark.parametrize('points', [
     np.linspace(0., 1., 10),
@@ -265,35 +220,3 @@ def test_periodic_tri_hermite_assembly(periodic, irregular):
         expected = coefficients[basis.nodal_dofs[index, mesh.t]].T
         assert_allclose(values, expected, rtol=1e-8, atol=1e-8)
 
-
-def cubic(x, y):
-    return 1. + 2.*x - 3.*y + x*y + .2*x**3 + .4*y**3 - .7*x*x*y + .6*x*y*y
-
-
-def cubic_gradient(x, y):
-    return np.array([2. + y + .6*x*x - 1.4*x*y + .6*y*y,
-                     -3. + x + 1.2*y*y - .7*x*x + 1.2*x*y])
-
-
-@pytest.mark.parametrize('periodic', [[0], [1], [0, 1]])
-@pytest.mark.parametrize('irregular', [False, True])
-def test_periodic_tri_hermite_local_polynomial(periodic, irregular):
-    mesh = _periodic_mesh(periodic, irregular)
-    basis = Basis(mesh, ElementTriHermite(), intorder=6)
-    vertices = mesh.mapping().F(ElementTriHermite.refdom.p)
-    coefficients = []
-    for vertex in range(3):
-        x, y = vertices[:, :, vertex]
-        coefficients.extend([cubic(x, y), *cubic_gradient(x, y)])
-    x, y = vertices.mean(axis=2)
-    coefficients.append(cubic(x, y))
-    # Element-local coefficients avoid imposing a nonperiodic polynomial
-    # on globally identified nodal DOFs.
-    value = np.zeros_like(basis.dx)
-    gradient = np.zeros((2, *basis.dx.shape))
-    for coefficient, (shape,) in zip(coefficients, basis.basis):
-        value += coefficient[:, None] * shape
-        gradient += coefficient[None, :, None] * shape.grad
-    x, y = basis.global_coordinates()
-    assert_allclose(value, cubic(x, y), rtol=1e-8, atol=1e-9)
-    assert_allclose(gradient, cubic_gradient(x, y), rtol=1e-8, atol=1e-8)

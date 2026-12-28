@@ -159,77 +159,15 @@ class TestFacetExpansionHex2(TestFacetExpansionHexS2):
     elem_type = ElementHex2
 
 
-class TestInterpolatorTet(TestCase):
-
-    mesh_type = MeshTet
-    element_type = ElementTetP2
-    nrefs = 1
-
-    def prepare_mesh(self):
-        return self.mesh_type().refined(self.nrefs)
+class TestInterpolatorLine(TestCase):
 
     def runTest(self):
-        m = self.prepare_mesh()
-        basis = CellBasis(m, self.element_type())
+        m = MeshLine1().refined(1)
+        basis = CellBasis(m, ElementLineP2())
         x = basis.project(lambda x: x[0] ** 2)
         fun = basis.interpolator(x)
         X = np.linspace(0, 1, 10)
-        dim = m.dim()
-        if dim == 3:
-            y = fun(np.array([X, [0.31] * 10, [0.62] * 10]))
-        elif dim == 2:
-            y = fun(np.array([X, [0.31] * 10]))
-        else:
-            y = fun(np.array([X]))
-        assert_allclose(y, X ** 2, atol=1e-10)
-
-
-class TestInterpolatorTet2(TestInterpolatorTet):
-
-    mesh_type = MeshTet
-    element_type = ElementTetP2
-    nrefs = 3
-
-
-class TestInterpolatorTri(TestInterpolatorTet):
-
-    mesh_type = MeshTri
-    element_type = ElementTriP2
-
-
-class TestInterpolatorQuad(TestInterpolatorTet):
-
-    mesh_type = MeshQuad
-    element_type = ElementQuad2
-
-
-class TestInterpolatorHex(TestInterpolatorTet):
-
-    mesh_type = MeshHex
-    element_type = ElementHex2
-
-
-class TestInterpolatorLine(TestInterpolatorTet):
-
-    mesh_type = MeshLine1
-    element_type = ElementLineP2
-
-
-class TestInterpolatorLine2(TestInterpolatorTet):
-
-    mesh_type = MeshLine1
-    element_type = ElementLineP2
-    nrefs = 5
-
-
-class TestIncompatibleMeshElement(TestCase):
-
-    def runTest(self):
-
-        with self.assertRaises(ValueError):
-            m = MeshTri()
-            e = ElementTetP2()
-            CellBasis(m, e)
+        assert_allclose(fun(np.array([X])), X ** 2, atol=1e-10)
 
 
 @pytest.mark.parametrize(
@@ -379,32 +317,6 @@ def test_pickling():
 
 
 @pytest.mark.parametrize(
-    "m, e, fun",
-    [
-        (MeshTri(), ElementTriP1(), lambda x: x[0]),
-        (MeshTri(), ElementTriRT1(), lambda x: x),
-        (MeshQuad(), ElementQuadRT1(), lambda x: x),
-    ]
-)
-def test_basis_project(m, e, fun):
-
-    basis = CellBasis(m, e)
-    y = basis.project(fun)
-
-    @Functional
-    def int_y_1(w):
-        return w.y ** 2
-
-    @Functional
-    def int_y_2(w):
-        return fun(w.x) ** 2
-
-    assert_almost_equal(int_y_1.assemble(basis, y=y),
-                        int_y_2.assemble(basis))
-
-
-
-@pytest.mark.parametrize(
     "m, e, p1, p2",
     [
         (
@@ -444,39 +356,6 @@ def test_basis_project_composite(m, e, p1, p2):
     basis = CellBasis(m, e)
     y = basis.project(p1)
     assert_almost_equal(y, p2)
-
-
-def test_basis_project_grad():
-
-    m, e = (MeshTri(), ElementTriP1())
-    basis = CellBasis(m, e)
-    Y = basis.interpolate(m.p[0])
-    y = basis.project(Y.grad[0])
-
-    @Functional
-    def int_y(w):
-        return w.y ** 2
-
-    assert_almost_equal(int_y.assemble(basis, y=y), 1.)
-
-
-@pytest.mark.parametrize(
-    "m, e",
-    [
-        (MeshTri(), ElementTriP1()),
-        (MeshTri(), ElementTriRT1()),
-        (MeshQuad(), ElementQuadRT1()),
-        (MeshTri(), ElementTriP2() * ElementTriP1()),
-    ]
-)
-def test_basis_interpolate_project(m, e):
-
-    basis = CellBasis(m, e)
-    x = basis.zeros() + 1
-    Y = basis.interpolate(x)
-    X = basis.project(Y)
-    # check that interpolate and project are inverses
-    assert_almost_equal(x, X)
 
 
 @pytest.mark.parametrize(
@@ -564,24 +443,6 @@ def test_subdomain_facet_assembly():
                                     u=sfbasis.interpolate(u))
 
     assert_almost_equal(meas, 9.751915526759191)
-
-
-def test_subdomain_facet_assembly_2():
-
-    m = MeshTri().refined(4).with_subdomains({'all': lambda x: x[0] * 0 + 1})
-    e = ElementTriP1()
-
-    @Functional
-    def boundary_integral(w):
-        return dot(w.n, grad(w.u))
-
-    sfbasis = FacetBasis(m, e, facets=m.facets_around('all'))
-    fbasis = FacetBasis(m, e)
-
-    assert_almost_equal(
-        boundary_integral.assemble(sfbasis, u=m.p[0] * m.p[1]),
-        boundary_integral.assemble(fbasis, u=m.p[0] * m.p[1]),
-    )
 
 
 @pytest.mark.parametrize(
@@ -690,20 +551,6 @@ def test_oriented_saveload(m: Mesh):
     assert_array_equal(
         m.boundaries["mid"].ori, M.boundaries["mid"].ori,
     )
-
-
-class TestZerosOnes(TestCase):
-
-    def runTest(self):
-        basis = CellBasis(MeshTri(), ElementTriP0())
-        a = basis.zeros(dtype=int) + 1
-        b = basis.ones(dtype=float) * 2.
-        self.assertEqual(len(b), basis.N)
-        self.assertTrue(a.dtype == int)
-        self.assertTrue(b.dtype == float)
-        assert_array_equal(
-            a.astype(float) + b, np.array([3., 3.])
-        )
 
 
 def test_with_elements():

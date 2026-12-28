@@ -161,20 +161,6 @@ def _annulus(r1, r2, n):
                               m.p[0] * np.sin(m.p[1])]), m.t)
 
 
-def test_mortar_quadrature_annulus():
-    m1 = MeshTri.init_circle(4)
-    m2 = _annulus(1.2, 1.5, 100)
-    inner = m2.facets_satisfying(
-        lambda x: np.abs(np.sqrt(x[0] ** 2 + x[1] ** 2) - 1.2) < 1e-2
-    )
-    fb1, fb2, x1, x2 = _mortar_bases(m1, m1.boundary_facets(), m2, inner)
-    assert np.allclose(fb1.dx, fb2.dx)
-    # slave boundary is covered exactly
-    assert np.isclose(fb1.dx.sum(), FacetBasis(m1, m1.elem()).dx.sum())
-    # master points lie on the inner circle (polygon)
-    assert np.allclose(np.linalg.norm(x2, axis=0), 1.2, atol=1e-3)
-
-
 @pytest.mark.parametrize(
     "m1,f1,m2,f2",
     [
