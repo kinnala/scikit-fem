@@ -20,6 +20,32 @@ from skfem.helpers import dot
 MESH_PATH = Path(__file__).parents[1] / 'docs' / 'examples' / 'meshes'
 
 
+class TestBoundaryEdges(TestCase):
+
+    def runTest(self):
+        m = MeshTet()
+        # default mesh has all edges on the boundary
+        self.assertEqual(len(m.boundary_edges()), m.edges.shape[1])
+        # check that there is a correct amount of boundary edges:
+        # 12 (cube edges) * 2 (per cube edge)
+        # + 6 (cube faces) * 8 (per cube face)
+        # = 72 edges
+        self.assertTrue(len(m.refined().boundary_edges()) == 72)
+
+
+class TestBoundaryEdges2(TestCase):
+
+    def runTest(self):
+        m = MeshHex()
+        # default mesh has all edges on the boundary
+        self.assertTrue(len(m.boundary_edges()) == m.edges.shape[1])
+        # check that there is a correct amount of boundary edges:
+        # 12 (cube edges) * 2 (per cube edge)
+        # + 6 (cube faces) * 4 (per cube face)
+        # = 48 edges
+        self.assertEqual(len(m.refined().boundary_edges()), 48)
+
+
 class TestMeshQuadSplit(TestCase):
 
     def runTest(self):
@@ -462,6 +488,26 @@ def test_integrate_quadratic_boundary(fbasis, refval, dec):
 
     np.testing.assert_almost_equal(unit.assemble(fbasis),
                                    refval, decimal=dec)
+
+
+def test_remove_unused():
+
+    m = MeshTri()
+    m1 = MeshTri(m.p, m.t[:, [0]])
+
+    assert not m1.is_valid()
+    assert m1.remove_unused_nodes().is_valid()
+
+
+def test_remove_duplicates():
+
+    m = MeshTri()
+    t = m.t
+    t[1, :] += 4
+    m1 = MeshTri(np.hstack((m.p, m.p)), t)
+
+    assert not m1.is_valid()
+    assert m1.remove_duplicate_nodes().is_valid()
 
 
 @pytest.mark.parametrize(

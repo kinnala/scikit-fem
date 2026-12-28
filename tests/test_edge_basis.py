@@ -66,6 +66,14 @@ def test_integrate_along_axis(m, e):
     assert_allclose(np.abs(t[2]), 1.)
 
 
+def test_length_of_diagonal():
+    m = MeshTet().refined(2).with_paths({'diag': diagonal})
+    ebasis = EdgeBasis(m, ElementTetP1(), edges='diag')
+    assert_allclose(Functional(lambda w: 1.).assemble(ebasis), np.sqrt(2))
+    assert_allclose(np.asarray(ebasis.mesh_parameters()).sum(axis=0),
+                    np.sqrt(2))
+
+
 def test_curved_edges():
     # a quarter of a cylinder with curved quadratic edges
     m = MeshTet().refined(1)

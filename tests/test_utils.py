@@ -341,6 +341,12 @@ def test_solve_preserves_complex_eigenvectors(constraint, dtype):
     assert_almost_equal(vectors[D], np.zeros_like(vectors[D]))
 
 
+def test_bmat_blocks():
+    from skfem.utils import bmat
+    A = bmat([[scipy.sparse.eye(2, k) for k in (2, 3, 4, 5)]])
+    assert A.blocks == [2, 5, 9]
+
+
 def test_solver_iter_krylov_reuse():
     from skfem.utils import solver_iter_krylov
     solver = solver_iter_krylov()
