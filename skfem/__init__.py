@@ -1,7 +1,7 @@
 """scikit-fem is a package for finite element assembly."""
 
 
-__version__ = "13.0.0"
+__version__ = "13.1.0"
 
 
 from skfem.mesh import *  # noqa
@@ -29,6 +29,7 @@ __all__ = all_mesh + all_assembly + all_element + [  # noqa
     'projection',  # deprecated, warns when called
     'bmat',
     'mpc',
+    'solver_direct_fast',
     'solver_direct_scipy',
     'solver_eigen_scipy',
     'solver_eigen_scipy_sym',

@@ -173,7 +173,10 @@ import skfem; print(skfem.__version__)
 ## Dependencies
 
 The minimal dependencies for installing `scikit-fem` are
-[numpy](https://numpy.org/) and [scipy](https://www.scipy.org/).  In addition,
+[numpy](https://numpy.org/) and [scipy](https://www.scipy.org/).
+If [fast-spsolve](https://github.com/kinnala/fast-spsolve) is installed
+it is used as the default linear solver
+instead of `scipy.sparse.linalg.spsolve`.  In addition,
 many
 [examples](https://scikit-fem.readthedocs.io/en/latest/listofexamples.html) use
 [matplotlib](https://matplotlib.org/) for visualization.
@@ -215,6 +218,11 @@ and this project aims to adhere to [Semantic Versioning](https://semver.org/spec
 with respect to documented and/or tested features.
 
 ### Unreleased
+
+### [13.1.0] - 2026-12-29
+
+- Added: `solver_direct_fast`, a multithreaded direct solver from the optional dependency `fast-spsolve`
+- Changed: `solve` now uses `solver_direct_fast` by default if `fast-spsolve` is installed
 
 ### [13.0.0] - 2026-12-26
 

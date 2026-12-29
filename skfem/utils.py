@@ -112,6 +112,37 @@ def solver_direct_scipy(**kwargs) -> LinearSolver:
     return solver
 
 
+def solver_direct_fast(**kwargs) -> LinearSolver:
+    """Multithreaded direct solver, requires fast-spsolve.
+
+    Any keyword arguments are passed on to ``fast_spsolve.spsolve`` which
+    supports the same arguments as :func:`scipy.sparse.linalg.spsolve`.
+
+    Returns
+    -------
+    LinearSolver
+        A solver function that can be passed to :func:`solve`.
+
+    """
+    from fast_spsolve import spsolve
+
+    def solver(A, b, **solve_time_kwargs):
+        return spsolve(A, b, **{**kwargs, **solve_time_kwargs})
+
+    return solver
+
+
+def _solver_direct_default(**kwargs) -> LinearSolver:
+    """Use fast-spsolve if it is installed and SciPy otherwise."""
+    try:
+        solver = solver_direct_fast(**kwargs)
+    except ImportError:
+        logger.info("Using solver_direct_scipy.")
+        return solver_direct_scipy(**kwargs)
+    logger.info("Using solver_direct_fast.")
+    return solver
+
+
 def solver_iter_krylov(krylov: Optional[LinearSolver] = spl.cg,
                        verbose: Optional[bool] = False,
                        **kwargs) -> LinearSolver:
@@ -301,7 +332,7 @@ def solve_linear(A: spmatrix,
     if solver is None:
         # tight tolerance because the serial default is a direct solver
         solver = (solver_petsc(rtol=1e-10) if _is_petsc(A)
-                  else solver_direct_scipy(**kwargs))
+                  else _solver_direct_default(**kwargs))
 
     if x is not None and I is not None:
         solution = solver(A, b, **kwargs)
@@ -339,7 +370,9 @@ def solve(A: spmatrix,
         eigenvalue problem.
     solver
         Choose one of the following solvers:
-        :func:`skfem.utils.solver_direct_scipy` (default, linear),
+        :func:`skfem.utils.solver_direct_fast` (default, linear, if
+        fast-spsolve is installed),
+        :func:`skfem.utils.solver_direct_scipy` (default, linear, otherwise),
         :func:`skfem.utils.solver_eigen_scipy` (default, eigen),
         :func:`skfem.utils.solver_iter_pcg`,
         :func:`skfem.utils.solver_iter_krylov`,

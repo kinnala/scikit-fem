@@ -1,3 +1,5 @@
+import sys
+
 import numpy as np
 import pytest
 import scipy.sparse
@@ -7,7 +9,8 @@ from skfem.assembly import CellBasis, Basis, LinearForm, asm, BilinearForm
 from skfem.element import ElementTriP1, ElementQuad1, ElementTriP2
 from skfem.mesh import MeshTri, MeshQuad
 from skfem.utils import (enforce, condense, solve, mpc, solver_eigen_scipy,
-                         solver_iter_cg)
+                         solver_iter_cg, solver_direct_fast,
+                         solver_direct_scipy)
 from skfem.models import laplace, mass, unit_load
 
 
@@ -358,3 +361,38 @@ def test_solver_iter_krylov_reuse():
         x = solve(*condense(A, b, D=m.boundary_nodes()), solver=solver)
         y = solve(*condense(A, b, D=m.boundary_nodes()))
         assert_almost_equal(x, y, decimal=5)
+
+
+def _poisson():
+    basis = Basis(MeshTri().refined(3), ElementTriP1())
+    return condense(laplace.assemble(basis), unit_load.assemble(basis),
+                    D=basis.get_dofs())
+
+
+def test_solver_direct_fast(monkeypatch):
+    fast_spsolve = pytest.importorskip("fast_spsolve")
+    calls = []
+    spsolve = fast_spsolve.spsolve
+
+    def spy(*args, **kwargs):
+        calls.append(kwargs)
+        return spsolve(*args, **kwargs)
+
+    monkeypatch.setattr(fast_spsolve, "spsolve", spy)
+    system = _poisson()
+    x = solve(*system, solver=solver_direct_scipy())
+    assert len(calls) == 0
+    assert_almost_equal(solve(*system), x)  # used by default
+    assert_almost_equal(solve(*system, use_umfpack=True), x)
+    assert_almost_equal(solve(*system, solver=solver_direct_fast()), x)
+    assert calls == [{}, {"use_umfpack": True}, {}]
+
+
+def test_solver_direct_fallback(monkeypatch):
+    # None makes the import raise ImportError
+    monkeypatch.setitem(sys.modules, "fast_spsolve", None)
+    system = _poisson()
+    assert_almost_equal(solve(*system),
+                        solve(*system, solver=solver_direct_scipy()))
+    with pytest.raises(ImportError):
+        solver_direct_fast()

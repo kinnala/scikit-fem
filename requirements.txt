@@ -1,5 +1,6 @@
 numpy
 scipy
+fast-spsolve
 meshio
 matplotlib
 ipython

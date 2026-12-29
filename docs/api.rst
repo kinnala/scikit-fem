@@ -248,6 +248,16 @@ Function: enforce
 
 .. autofunction:: skfem.utils.enforce
 
+Function: solver_direct_fast
+----------------------------
+
+.. autofunction:: skfem.utils.solver_direct_fast
+
+Function: solver_direct_scipy
+-----------------------------
+
+.. autofunction:: skfem.utils.solver_direct_scipy
+
 Function: solver_petsc
 ----------------------
 
