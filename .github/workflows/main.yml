@@ -12,6 +12,10 @@ jobs:
     strategy:
       matrix:
         python-version: [3.11, 3.12, 3.13, 3.14, 3.15]
+        solver: [fast]
+        include:
+        - python-version: 3.15
+          solver: scipy
 
     steps:
     - uses: actions/checkout@v4
@@ -24,6 +28,10 @@ jobs:
         python -m pip install --upgrade pip
         pip install -r requirements.txt
         pip install .
+    - name: Test the fallback to SciPy
+      if: matrix.solver == 'scipy'
+      run: |
+        pip uninstall -y fast-spsolve
     - name: Run flake8
       run: |
         flake8 skfem

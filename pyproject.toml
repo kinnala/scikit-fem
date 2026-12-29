@@ -25,6 +25,7 @@ dependencies = ["numpy", "scipy"]
 
 [project.optional-dependencies]
 all = ["matplotlib", "meshio"]
+fast = ["fast-spsolve"]
 
 [project.urls]
 Home = "https://github.com/kinnala/scikit-fem"
